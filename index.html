@@ -1,194 +1,278 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101827">
-  <meta name="description" content="A simple private workout tracker.">
-  <link rel="manifest" href="manifest.json">
-  <title>Workout Log</title>
-  <style>
-    :root{color-scheme:dark;--bg:#0b1220;--panel:#151f30;--panel2:#1c293c;--text:#f4f7fb;--muted:#9aa9bd;--line:#2a3a50;--accent:#8ee3b0;--danger:#ff9b9b}
-    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-    main{width:min(100%,650px);margin:auto;padding:20px 16px 48px}
-    header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0 22px}
-    h1{font-size:25px;letter-spacing:.02em;margin:0}h2{font-size:18px;margin:0 0 14px}p{color:var(--muted);margin:5px 0 0}
-    .tag{font-size:12px;color:var(--accent);border:1px solid #315c49;padding:5px 9px;border-radius:20px}
-    .card{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:16px;margin:14px 0}
-    label{display:block;color:var(--muted);font-size:13px;margin:0 0 6px}
-    input,select,button{font:inherit}input,select{width:100%;min-width:0;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:11px;padding:13px 12px;outline:none}
-    input:focus,select:focus{border-color:var(--accent)}
-    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.field{margin-bottom:12px}
-    button{border:0;border-radius:11px;padding:13px 15px;font-weight:700;cursor:pointer}
-    .primary{background:var(--accent);color:#102219;width:100%}.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
-    .small{padding:8px 11px;font-size:13px}.danger{color:var(--danger);border-color:#754044}
-    .setrow{display:grid;grid-template-columns:34px 1fr 1fr 38px;gap:8px;align-items:center;margin:9px 0}
-    .setnum{color:var(--muted);font-size:13px;text-align:center}.setrow input{padding:11px 8px}
-    .setrow button{padding:8px;background:transparent;color:var(--danger);font-size:20px}
-    .actions{display:flex;gap:9px;margin-top:12px}.actions button{flex:1}
-    .exercise{padding:13px 0;border-top:1px solid var(--line)}.exercise:first-child{border-top:0;padding-top:0}
-    .exercisehead{display:flex;justify-content:space-between;gap:10px;align-items:start}
-    .exercise strong{font-size:16px}.meta{font-size:13px;color:var(--muted);margin-top:4px}
-    .pill{display:inline-block;background:var(--panel2);padding:4px 8px;border-radius:8px;margin:3px 4px 0 0;font-size:13px}
-    .empty{color:var(--muted);text-align:center;padding:18px 8px}
-    .tabs{display:flex;gap:8px;margin:14px 0}.tabs button{flex:1}
-    .tabs .active{background:var(--accent);color:#102219}
-    .hidden{display:none!important}.backuprow{display:flex;gap:9px}.backuprow button{flex:1}
-    input[type=file]{display:none}.note{font-size:12px;color:var(--muted);margin-top:10px}
-    @media(min-width:560px){main{padding-top:30px}.card{padding:19px}}
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<meta name="description" content="A simple private workout tracker.">
+<link rel="manifest" href="manifest.json">
+<title>Workout Log</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#151f30;--panel2:#1c293c;--text:#f4f7fb;--muted:#9aa9bd;--line:#2a3a50;--accent:#8ee3b0;--danger:#ff9b9b;--glow:rgba(142,227,176,.42)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{width:min(100%,680px);margin:auto;padding:20px 16px 48px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0 22px}
+h1{font-size:25px;letter-spacing:.02em;margin:0}h2{font-size:18px;margin:0 0 14px}p{color:var(--muted);margin:5px 0 0}
+.tag{font-size:12px;color:var(--accent);border:1px solid #315c49;padding:5px 9px;border-radius:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:16px;margin:14px 0}
+label{display:block;color:var(--muted);font-size:13px;margin:0 0 6px}
+input,select,button{font:inherit}input,select{width:100%;min-width:0;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:11px;padding:13px 12px;outline:none}
+input:focus,select:focus{border-color:var(--accent)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.field{margin-bottom:12px}
+button{border:0;border-radius:11px;padding:13px 15px;font-weight:700;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.primary{background:var(--accent);color:#102219;width:100%}.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+.small{padding:8px 11px;font-size:13px}.danger{color:var(--danger);border-color:#754044}
+.setrow{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) 34px;gap:7px;align-items:center;margin:11px 0}
+.setnum{color:var(--muted);font-size:13px;text-align:center}
+.set-control{display:grid;grid-template-columns: minmax(0,1fr) 32px 32px;gap:4px;align-items:center}
+.set-control input{padding:10px 5px;text-align:center}
+.step-btn{padding:7px 0;background:var(--panel2);border:1px solid var(--line);color:var(--text);font-size:18px;line-height:1}
+.step-btn.encourage{border-color:var(--accent);color:var(--accent);box-shadow:0 0 8px var(--glow),0 0 16px var(--glow);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 5px var(--glow)}50%{box-shadow:0 0 13px var(--glow),0 0 22px var(--glow)}}
+.remove-set{padding:7px;background:transparent;color:var(--danger);font-size:20px}
+.set-feedback{grid-column:2/4;min-height:14px;font-size:11px;color:var(--muted)}
+.actions{display:flex;gap:9px;margin-top:12px}.actions button{flex:1}
+.exercise{padding:13px 0;border-top:1px solid var(--line)}.exercise:first-child{border-top:0;padding-top:0}
+.exercisehead{display:flex;justify-content:space-between;gap:10px;align-items:start}
+.exercise strong{font-size:16px}.meta{font-size:13px;color:var(--muted);margin-top:4px}
+.pill{display:inline-block;background:var(--panel2);padding:4px 8px;border-radius:8px;margin:3px 4px 0 0;font-size:13px}
+.empty{color:var(--muted);text-align:center;padding:18px 8px}
+.tabs{display:flex;gap:8px;margin:14px 0}.tabs button{flex:1}.tabs .active{background:var(--accent);color:#102219}
+.hidden{display:none!important}.note{font-size:12px;color:var(--muted);margin-top:10px}
+.notice{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:12px;margin:4px 0 16px}
+.notice.warn{border-color:#8a7040}.notice.good{border-color:#315c49}
+.sore-row{display:flex;align-items:center;gap:10px;margin:15px 0 4px;padding:12px;background:var(--panel2);border-radius:11px}
+.sore-row input{width:19px;height:19px;accent-color:var(--accent)}
+.sore-row label{margin:0;color:var(--text);font-size:14px}
+.deload-actions{display:flex;gap:8px;margin-top:10px}.deload-actions button{flex:1}
+.history-badge{font-size:11px;color:var(--accent);border:1px solid #315c49;border-radius:20px;padding:3px 7px;margin-left:6px}
+@media(max-width:390px){.setrow{grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 28px;gap:4px}.set-control{grid-template-columns:minmax(0,1fr) 28px 28px;gap:3px}.set-control input{font-size:14px;padding:9px 2px}}
+@media(min-width:560px){main{padding-top:30px}.card{padding:19px}}
+</style>
 </head>
 <body>
 <main>
-  <header><div><h1>WORKOUT LOG</h1><p>Simple. Consistent. Stronger.</p></div><span class="tag">PRIVATE</span></header>
-  <div class="tabs">
-    <button class="secondary active" id="tabLog" type="button">Log workout</button>
-    <button class="secondary" id="tabHistory" type="button">History</button>
-    <button class="secondary" id="tabBackup" type="button">Backup</button>
-  </div>
-
-  <section id="logView">
-    <div class="card">
-      <h2>Today's workout</h2>
-      <div class="field"><label for="workoutDate">Workout date</label><input id="workoutDate" type="date"></div>
-      <div class="field"><label for="exerciseName">Exercise</label><input id="exerciseName" list="exerciseOptions" placeholder="e.g. Bench press" autocomplete="off"><datalist id="exerciseOptions"></datalist></div>
-      <div class="row">
-        <div class="field"><label for="weightUnit">Weight unit</label><select id="weightUnit"><option value="lbs">Pounds (lbs)</option><option value="kg">Kilograms (kg)</option></select></div>
-        <div class="field"><label>Previous workout</label><div id="lastEntry" class="meta" style="padding:12px 0">Choose an exercise</div></div>
-      </div>
-      <div id="overloadTip" class="meta" style="background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:12px;margin:4px 0 16px">Enter an exercise to see your next progression target.</div>
-      <h2 style="margin-top:8px">Sets</h2>
-      <div class="setrow" style="color:var(--muted);font-size:12px"><span>SET</span><span>WEIGHT</span><span>REPS</span><span></span></div>
-      <div id="sets"></div>
-      <div class="actions"><button class="secondary" id="addSet" type="button">+ Add set</button><button class="secondary" id="clearSets" type="button">Clear sets</button></div>
-      <button class="primary" id="saveWorkout" type="button" style="margin-top:16px">Save workout</button>
-      <p class="note">Your entries are saved only in this browser on this device.</p>
-    </div>
-    <div class="card"><h2>Recent workouts</h2><div id="recentList" class="empty">No workouts saved yet.</div></div>
-  </section>
-
-  <section id="historyView" class="hidden">
-    <div class="card"><h2>Workout history</h2><div class="field"><label for="historyFilter">Filter by exercise</label><input id="historyFilter" placeholder="Search exercises..."></div><div id="historyList" class="empty">No workouts saved yet.</div></div>
-  </section>
-
-  <section id="backupView" class="hidden">
-    <div class="card">
-      <h2>Backup & restore</h2>
-      <p style="margin-bottom:16px">Export your workout history to a backup file. Keep it somewhere safe, such as your cloud drive.</p>
-      <button class="primary" id="exportBtn" type="button">Export backup (.json)</button>
-      <div style="height:12px"></div>
-      <label class="secondary" for="importFile" style="display:block;text-align:center;padding:13px;cursor:pointer;border-radius:11px;color:var(--text)">Import backup file</label>
-      <input id="importFile" type="file" accept=".json,application/json">
-      <p class="note">Import merges the backup with workouts on this device and avoids duplicate entries.</p>
-      <div style="height:14px"></div>
-      <button class="secondary danger" id="deleteAll" type="button" style="width:100%">Delete all workout data</button>
-    </div>
-  </section>
+<header><div><h1>WORKOUT LOG</h1><p>Simple. Consistent. Stronger.</p></div><span class="tag">PRIVATE</span></header>
+<div class="tabs">
+<button class="secondary active" id="tabLog" type="button">Log workout</button>
+<button class="secondary" id="tabHistory" type="button">History</button>
+<button class="secondary" id="tabBackup" type="button">Backup</button>
+</div>
+<section id="logView">
+<div class="card">
+<h2>Today's workout</h2>
+<div class="field"><label for="workoutDate">Workout date</label><input id="workoutDate" type="date"></div>
+<div class="field"><label for="exerciseName">Exercise</label><input id="exerciseName" list="exerciseOptions" placeholder="e.g. Bench press" autocomplete="off"><datalist id="exerciseOptions"></datalist></div>
+<div class="row">
+<div class="field"><label for="weightUnit">Weight unit</label><select id="weightUnit"><option value="lbs">Pounds (lbs)</option><option value="kg">Kilograms (kg)</option></select></div>
+<div class="field"><label>Previous workout</label><div id="lastEntry" class="meta" style="padding:12px 0">Choose an exercise</div></div>
+</div>
+<div id="overloadTip" class="notice meta">Choose an exercise to load your previous sets.</div>
+<div id="deloadPrompt" class="notice warn hidden" aria-live="polite"></div>
+<h2 style="margin-top:8px">Sets</h2>
+<div class="setrow" style="color:var(--muted);font-size:12px"><span>SET</span><span style="text-align:center">WEIGHT</span><span style="text-align:center">REPS</span><span></span></div>
+<div id="sets"></div>
+<div class="actions"><button class="secondary" id="addSet" type="button">+ Add set</button><button class="secondary" id="clearSets" type="button">Clear sets</button></div>
+<div class="sore-row"><input type="checkbox" id="soreCheck"><label for="soreCheck">I felt sore during this exercise</label></div>
+<button class="primary" id="saveWorkout" type="button" style="margin-top:16px">Save workout</button>
+<p class="note">Your entries are saved only in this browser on this device. Glowing + buttons highlight the final set as your overload target.</p>
+</div>
+<div class="card"><h2>Recent workouts</h2><div id="recentList" class="empty">No workouts saved yet.</div></div>
+</section>
+<section id="historyView" class="hidden">
+<div class="card"><h2>Workout history</h2><div class="field"><label for="historyFilter">Filter by exercise</label><input id="historyFilter" placeholder="Search exercises..."></div><div id="historyList" class="empty">No workouts saved yet.</div></div>
+</section>
+<section id="backupView" class="hidden">
+<div class="card">
+<h2>Backup & restore</h2><p style="margin-bottom:16px">Export your workout history to a backup file. Keep it somewhere safe, such as your cloud drive.</p>
+<button class="primary" id="exportBtn" type="button">Export backup (.json)</button>
+<div style="height:12px"></div>
+<label class="secondary" for="importFile" style="display:block;text-align:center;padding:13px;cursor:pointer;border-radius:11px;color:var(--text)">Import backup file</label>
+<input id="importFile" type="file" accept=".json,application/json">
+<p class="note">Import merges the backup with workouts on this device and avoids duplicate entries.</p>
+<div style="height:14px"></div>
+<button class="secondary danger" id="deleteAll" type="button" style="width:100%">Delete all workout data</button>
+</div>
+</section>
 </main>
 <script>
 (() => {
-  const KEY = 'simpleWorkoutLog_v1';
-  let workouts = load();
-  let setCount = 3;
-  const $ = id => document.getElementById(id);
-  const today = new Date();
-  $('workoutDate').value = new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+'use strict';
+const KEY='simpleWorkoutLog_v1';
+let workouts=load();
+let isDeload=false;
+let currentExercise='';
+const $=id=>document.getElementById(id);
+const today=new Date();
+$('workoutDate').value=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
 
-  function load(){ try { const v=JSON.parse(localStorage.getItem(KEY)||'[]'); return Array.isArray(v)?v:[]; } catch { return []; } }
-  function persist(){ localStorage.setItem(KEY,JSON.stringify(workouts)); renderAll(); }
-  function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-  function addSet(weight='',reps=''){
-    const n=$('sets').children.length+1, row=document.createElement('div'); row.className='setrow';
-    row.innerHTML=`<span class="setnum">${n}</span><input type="number" min="0" step="any" inputmode="decimal" placeholder="0" aria-label="Set ${n} weight" value="${weight}"><input type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Set ${n} reps" value="${reps}"><button type="button" aria-label="Remove set">×</button><div class="set-feedback meta" style="grid-column:2/4;min-height:17px"></div>`;
-    row.querySelector('button').addEventListener('click',()=>{row.remove(); renumberSets();});
-    row.querySelectorAll('input').forEach(input=>input.addEventListener('input',updateSetFeedback));
-    $('sets').appendChild(row);
-    updateSetFeedback();
-  }
-  function renumberSets(){[...$('sets').children].forEach((r,i)=>r.querySelector('.setnum').textContent=i+1);updateSetFeedback();}
-  function updateSetFeedback(){
-    const name=$('exerciseName').value.trim(), last=name&&latestFor(name);
-    [...$('sets').children].forEach((row,i)=>{
-      const weight=Number(row.children[1].value), reps=Number(row.children[2].value), feedback=row.querySelector('.set-feedback');
-      const prior=last&&last.sets[i];
-      if(!name||!last){feedback.textContent='';return;}
-      if(!row.children[1].value||!row.children[2].value){feedback.textContent=prior?`Last time: ${prior.weight} ${last.unit} × ${prior.reps}`:'';return;}
-      if(!prior){feedback.textContent='New set — no matching set last time.';return;}
-      const better=weight>prior.weight||(weight===prior.weight&&reps>prior.reps);
-      const same=weight===prior.weight&&reps===prior.reps;
-      feedback.textContent=better?'↑ Outperformed this set last time':same?'Matched this set last time':'Previous: '+prior.weight+' '+last.unit+' × '+prior.reps;
-      feedback.style.color=better?'var(--accent)':'var(--muted)';
-    });
-  }
-  function currentSets(){return [...$('sets').children].map(r=>({weight:Number(r.children[1].value),reps:Number(r.children[2].value)})).filter(s=>s.weight>=0&&s.reps>0&&rHasValue(s));}
-  function rHasValue(s){return Number.isFinite(s.weight)&&Number.isFinite(s.reps);}
-  function latestFor(name){return workouts.filter(w=>w.exercise.toLowerCase()===name.toLowerCase()).sort((a,b)=>b.date.localeCompare(a.date))[0];}
-  function updateLast(){
-    const name=$('exerciseName').value.trim(), last=name&&latestFor(name);
-    $('lastEntry').textContent=last?`${last.sets.map(s=>`${s.weight} ${last.unit} × ${s.reps}`).join(' · ')}`:'No previous entry';
-    const tip=$('overloadTip');
-    if(!name){tip.textContent='Enter an exercise to see your next progression target.';return;}
-    if(!last){tip.textContent='First time logging this exercise — save your sets to establish a baseline.';return;}
-    const prev=last.sets[last.sets.length-1];
-    const step=last.unit==='kg'?2.5:5;
-    if(prev && prev.reps>0){
-      tip.innerHTML=`<strong>Next progression target:</strong> Last set was ${prev.weight} ${escapeHtml(last.unit)} × ${prev.reps}. Aim for ${prev.weight} ${escapeHtml(last.unit)} × ${prev.reps+1} reps. Once you can match or exceed that rep count, try ${Number((prev.weight+step).toFixed(2))} ${escapeHtml(last.unit)} and build reps again.`;
-    } else tip.textContent='Log a set to get a progression target.';
-  }
-  function save(){
-    const exercise=$('exerciseName').value.trim(), date=$('workoutDate').value, sets=currentSets(), unit=$('weightUnit').value;
-    if(!exercise){alert('Enter an exercise name first.');$('exerciseName').focus();return;}
-    if(!date||!sets.length){alert('Add at least one set with reps before saving.');return;}
-    workouts.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random(),date,exercise,unit,sets,createdAt:new Date().toISOString()});
-    persist(); $('exerciseName').value=''; $('sets').innerHTML=''; for(let i=0;i<3;i++)addSet(); $('lastEntry').textContent='Choose an exercise'; window.scrollTo({top:0,behavior:'smooth'});
-  }
-  function workoutHtml(w,withDelete=false){
-    const sets=w.sets.map((s,i)=>`<span class="pill">Set ${i+1}: ${s.weight} ${escapeHtml(w.unit)} × ${s.reps}</span>`).join('');
-    return `<div class="exercise"><div class="exercisehead"><div><strong>${escapeHtml(w.exercise)}</strong><div class="meta">${escapeHtml(w.date)}</div></div>${withDelete?`<button class="secondary small danger" data-delete="${escapeHtml(w.id)}">Delete</button>`:''}</div><div>${sets}</div></div>`;
-  }
-  function bindDeletes(root){root.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',()=>{if(confirm('Delete this workout entry?')){workouts=workouts.filter(w=>w.id!==b.dataset.delete);persist();}}));}
-  function renderAll(){
-    const sorted=[...workouts].sort((a,b)=>b.date.localeCompare(a.date)||String(b.createdAt).localeCompare(String(a.createdAt)));
-    $('recentList').innerHTML=sorted.length?sorted.slice(0,5).map(w=>workoutHtml(w,true)).join(''):'<div class="empty">No workouts saved yet.</div>';
-    $('historyList').innerHTML=sorted.length?sorted.map(w=>workoutHtml(w,true)).join(''):'<div class="empty">No workouts saved yet.</div>';
-    bindDeletes($('recentList'));bindDeletes($('historyList'));
-    const names=[...new Set(workouts.map(w=>w.exercise))].sort((a,b)=>a.localeCompare(b));
-    $('exerciseOptions').innerHTML=names.map(n=>`<option value="${escapeHtml(n)}">`).join('');
-  }
-  function show(view){
-    ['log','history','backup'].forEach(v=>$(v+'View').classList.toggle('hidden',v!==view));
-    ['Log','History','Backup'].forEach(v=>{const active=v.toLowerCase()===view; $('tab'+v).classList.toggle('active',active);});
-    if(view==='history')filterHistory();
-  }
-  function filterHistory(){
-    const q=$('historyFilter').value.toLowerCase();
-    const sorted=[...workouts].sort((a,b)=>b.date.localeCompare(a.date));
-    const found=sorted.filter(w=>w.exercise.toLowerCase().includes(q));
-    $('historyList').innerHTML=found.length?found.map(w=>workoutHtml(w,true)).join(''):'<div class="empty">No matching workouts.</div>';bindDeletes($('historyList'));
-  }
-  $('addSet').onclick=()=>addSet();$('clearSets').onclick=()=>{$('sets').innerHTML='';addSet();};
-  $('weightUnit').addEventListener('change',updateLast);
-  $('saveWorkout').onclick=save;$('exerciseName').addEventListener('input',()=>{updateLast();updateSetFeedback();});
-  $('tabLog').onclick=()=>show('log');$('tabHistory').onclick=()=>show('history');$('tabBackup').onclick=()=>show('backup');
-  $('historyFilter').addEventListener('input',filterHistory);
-  $('exportBtn').onclick=()=>{
-    const payload={app:'Workout Log',version:1,exportedAt:new Date().toISOString(),workouts};
-    const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
-    a.href=url;a.download=`workout-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);
-  };
-  $('importFile').onchange=async e=>{
-    const file=e.target.files[0];if(!file)return;
-    try{
-      const data=JSON.parse(await file.text()), incoming=Array.isArray(data)?data:data.workouts;
-      if(!Array.isArray(incoming))throw new Error('This file does not look like a Workout Log backup.');
-      const seen=new Set(workouts.map(w=>w.id));let added=0;
-      incoming.forEach(w=>{if(w&&w.id&&!seen.has(w.id)&&typeof w.exercise==='string'&&Array.isArray(w.sets)){workouts.push(w);seen.add(w.id);added++;}});
-      persist();alert(`Backup imported. ${added} new workout(s) added.`);e.target.value='';
-    }catch(err){alert('Could not import backup: '+err.message);e.target.value='';}
-  };
-  $('deleteAll').onclick=()=>{if(confirm('Permanently delete all workout data stored in this browser? Export a backup first if you may need it.')){workouts=[];persist();alert('Workout data deleted.');}};
-  for(let i=0;i<3;i++)addSet();renderAll();
-  if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+function load(){try{const v=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(v)?v:[];}catch{return [];}}
+function persist(){localStorage.setItem(KEY,JSON.stringify(workouts));renderAll();}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function unitStep(unit){return unit==='kg'?2.5:5;}
+function latestFor(name){return workouts.filter(w=>w.exercise.toLowerCase()===name.toLowerCase()&&!w.isDeload).sort(sortNewest)[0]||null;}
+function sortNewest(a,b){return b.date.localeCompare(a.date)||String(b.createdAt||'').localeCompare(String(a.createdAt||''));}
+function sessionsFor(name){return workouts.filter(w=>w.exercise.toLowerCase()===name.toLowerCase()).sort(sortNewest);}
+function needsDeload(name){
+ const sessions=sessionsFor(name);
+ // A deload resets the consecutive-soreness streak. Only sessions since
+ // the most recent deload can contribute to the current streak.
+ if(!sessions.length||sessions[0].isDeload)return false;
+ const sinceDeload=[];
+ for(const session of sessions){
+  if(session.isDeload)break;
+  sinceDeload.push(session);
+ }
+ return sinceDeload.length>=2&&sinceDeload[0].sore===true&&sinceDeload[1].sore===true;
+}
+function roundDeload(weight,unit){const step=unitStep(unit);return Math.ceil((Number(weight)/2)/step)*step;}
+function addSet(weight='',reps='',isLast=false){
+ const n=$('sets').children.length+1,row=document.createElement('div');row.className='setrow';
+ row.innerHTML=`<span class="setnum">${n}</span>
+ <div class="set-control"><input type="number" min="0" step="${unitStep($('weightUnit').value)}" inputmode="decimal" placeholder="0" aria-label="Set ${n} weight" value="${weight}">
+ <button class="step-btn" type="button" data-change="-weight" aria-label="Decrease weight by ${unitStep($('weightUnit').value)}">−</button>
+ <button class="step-btn ${isLast?'encourage':''}" type="button" data-change="weight" aria-label="Increase weight by ${unitStep($('weightUnit').value)}">+</button></div>
+ <div class="set-control"><input type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Set ${n} reps" value="${reps}">
+ <button class="step-btn" type="button" data-change="-reps" aria-label="Decrease reps by 1">−</button>
+ <button class="step-btn ${isLast?'encourage':''}" type="button" data-change="reps" aria-label="Increase reps by 1">+</button></div>
+ <button class="remove-set" type="button" aria-label="Remove set">×</button><div class="set-feedback"></div>`;
+ const inputs=row.querySelectorAll('input');
+ row.querySelector('.remove-set').addEventListener('click',()=>{row.remove();renumberSets();});
+ row.querySelectorAll('[data-change]').forEach(btn=>btn.addEventListener('click',()=>{
+   const kind=btn.dataset.change,weightInput=inputs[0],repsInput=inputs[1];
+   if(kind.includes('weight')){const step=unitStep($('weightUnit').value);let v=Number(weightInput.value||0)+(kind==='weight'?step:-step);weightInput.value=Math.max(0,Math.round(v/step)*step).toString();}
+   else{let v=Number(repsInput.value||0)+(kind==='reps'?1:-1);repsInput.value=Math.max(0,v);}
+   updateSetFeedback();
+ }));
+ inputs.forEach(input=>input.addEventListener('input',updateSetFeedback));
+ $('sets').appendChild(row);updateSetFeedback();
+}
+function renumberSets(){[...$('sets').children].forEach((r,i)=>r.querySelector('.setnum').textContent=i+1);updateSetFeedback();}
+function clearSetRows(){$('sets').innerHTML='';}
+function currentSets(){return [...$('sets').children].map(r=>({weight:Number(r.querySelectorAll('input')[0].value),reps:Number(r.querySelectorAll('input')[1].value)})).filter(s=>Number.isFinite(s.weight)&&s.weight>=0&&Number.isFinite(s.reps)&&s.reps>0);}
+function updateSetFeedback(){
+ const name=$('exerciseName').value.trim(),last=name&&latestFor(name);
+ [...$('sets').children].forEach((row,i)=>{
+  const inputs=row.querySelectorAll('input'),weight=Number(inputs[0].value),reps=Number(inputs[1].value),feedback=row.querySelector('.set-feedback'),prior=last&&last.sets[i];
+  if(!last||!prior){feedback.textContent='';return;}
+  if(!inputs[0].value||!inputs[1].value){feedback.textContent=`Last time: ${prior.weight} ${last.unit} × ${prior.reps}`;return;}
+  const better=weight>prior.weight||(weight===prior.weight&&reps>prior.reps),same=weight===prior.weight&&reps===prior.reps;
+  feedback.textContent=better?'↑ Improved vs last time':same?'Matched last time':`Previous: ${prior.weight} ${last.unit} × ${prior.reps}`;
+  feedback.style.color=better?'var(--accent)':'var(--muted)';
+ });
+}
+function updateLast(){
+ const name=$('exerciseName').value.trim(),last=name&&latestFor(name),unit=$('weightUnit').value;
+ $('lastEntry').textContent=last?last.sets.map(s=>`${s.weight} ${last.unit} × ${s.reps}`).join(' · '):'No previous entry';
+ const tip=$('overloadTip');
+ if(!name){tip.textContent='Choose an exercise to load your previous sets.';}
+ else if(!last){tip.textContent='First time logging this exercise. Add your sets to establish a baseline.';}
+ else{tip.innerHTML=`<strong>Previous session loaded.</strong> Your ${last.sets.length} sets are prefilled from ${escapeHtml(last.date)}. Use + / − to adjust weight by ${unitStep(unit)} ${unit} or reps by 1.`;}
+ const prompt=$('deloadPrompt');
+ if(name&&needsDeload(name)){
+  prompt.classList.remove('hidden');
+  prompt.innerHTML='<strong>Recovery suggestion</strong><p style="margin:5px 0 10px">You marked this exercise as sore in two consecutive regular sessions. Consider a deload for this session.</p><div class="deload-actions"><button type="button" class="primary" id="startDeload">Start deload</button><button type="button" class="secondary" id="skipDeload">Not now</button></div>';
+  $('startDeload').onclick=()=>applyDeload();
+  $('skipDeload').onclick=()=>prompt.classList.add('hidden');
+ }else{prompt.classList.add('hidden');prompt.textContent='';}
+ updateSetFeedback();
+}
+function loadExercise(name,force=false){
+ const normalized=name.trim();
+ if(!normalized)return;
+ const exact=workouts.some(w=>w.exercise.toLowerCase()===normalized.toLowerCase());
+ if(!force&&normalized.toLowerCase()===currentExercise.toLowerCase())return;
+ currentExercise=normalized;
+ isDeload=false;$('soreCheck').checked=false;
+ const last=latestFor(normalized);
+ clearSetRows();
+ if(last){
+  last.sets.forEach((s,i)=>addSet(s.weight,s.reps,i===last.sets.length-1));
+  $('weightUnit').value=last.unit;
+ }else{for(let i=0;i<3;i++)addSet('','',i===2);}
+ updateLast();
+}
+function applyDeload(){
+ const name=$('exerciseName').value.trim(),last=name&&latestFor(name);
+ if(!last)return;
+ isDeload=true;
+ $('weightUnit').value=last.unit;
+ clearSetRows();
+ last.sets.forEach((s,i)=>addSet(roundDeload(s.weight,last.unit),s.reps,i===last.sets.length-1));
+ $('overloadTip').textContent='Deload active: weights are halved and rounded up to the nearest '+unitStep(last.unit)+' '+last.unit+'. Your regular baseline will be preserved.';
+ $('deloadPrompt').classList.add('hidden');
+}
+function save(){
+ const exercise=$('exerciseName').value.trim(),date=$('workoutDate').value,sets=currentSets(),unit=$('weightUnit').value;
+ if(!exercise){alert('Enter an exercise name first.');$('exerciseName').focus();return;}
+ if(!date||!sets.length){alert('Add at least one set with reps before saving.');return;}
+ workouts.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random(),date,exercise,unit,sets,sore:$('soreCheck').checked,isDeload,createdAt:new Date().toISOString()});
+ persist();
+ $('exerciseName').value='';currentExercise='';isDeload=false;$('soreCheck').checked=false;clearSetRows();for(let i=0;i<3;i++)addSet('','',i===2);
+ $('lastEntry').textContent='Choose an exercise';$('overloadTip').textContent='Choose an exercise to load your previous sets.';$('deloadPrompt').classList.add('hidden');
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+function workoutHtml(w,withDelete=false){
+ const sets=w.sets.map((s,i)=>`<span class="pill">Set ${i+1}: ${s.weight} ${escapeHtml(w.unit)} × ${s.reps}</span>`).join('');
+ const flags=[w.isDeload?'<span class="history-badge">DELOAD</span>':'',w.sore?'<span class="history-badge">SORE</span>':''].join('');
+ return `<div class="exercise"><div class="exercisehead"><div><strong>${escapeHtml(w.exercise)}</strong>${flags}<div class="meta">${escapeHtml(w.date)}</div></div>${withDelete?`<button class="secondary small danger" data-delete="${escapeHtml(w.id)}">Delete</button>`:''}</div><div>${sets}</div></div>`;
+}
+function bindDeletes(root){root.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',()=>{if(confirm('Delete this workout entry?')){workouts=workouts.filter(w=>w.id!==b.dataset.delete);persist();}}));}
+function renderAll(){
+ const sorted=[...workouts].sort(sortNewest);
+ $('recentList').innerHTML=sorted.length?sorted.slice(0,5).map(w=>workoutHtml(w,true)).join(''):'<div class="empty">No workouts saved yet.</div>';
+ $('historyList').innerHTML=sorted.length?sorted.map(w=>workoutHtml(w,true)).join(''):'<div class="empty">No workouts saved yet.</div>';
+ bindDeletes($('recentList'));bindDeletes($('historyList'));
+ const names=[...new Set(workouts.map(w=>w.exercise))].sort((a,b)=>a.localeCompare(b));
+ $('exerciseOptions').innerHTML=names.map(n=>`<option value="${escapeHtml(n)}"></option>`).join('');
+}
+function show(view){
+ ['log','history','backup'].forEach(v=>$(v+'View').classList.toggle('hidden',v!==view));
+ ['Log','History','Backup'].forEach(v=>{const active=v.toLowerCase()===view;$('tab'+v).classList.toggle('active',active);});
+ if(view==='history')filterHistory();
+}
+function filterHistory(){
+ const q=$('historyFilter').value.toLowerCase(),sorted=[...workouts].sort(sortNewest),found=sorted.filter(w=>w.exercise.toLowerCase().includes(q));
+ $('historyList').innerHTML=found.length?found.map(w=>workoutHtml(w,true)).join(''):'<div class="empty">No matching workouts.</div>';bindDeletes($('historyList'));
+}
+$('addSet').onclick=()=>addSet('','',false);
+$('clearSets').onclick=()=>{clearSetRows();addSet('','',true);};
+$('weightUnit').addEventListener('change',()=>{
+ const step=unitStep($('weightUnit').value);
+ $('sets').querySelectorAll('.set-control:first-of-type input').forEach(input=>input.step=step);
+ $('sets').querySelectorAll('[data-change$="weight"],[data-change="weight"]').forEach(btn=>btn.setAttribute('aria-label',(btn.dataset.change==='weight'?'Increase':'Decrease')+' weight by '+step));
+});
+$('saveWorkout').onclick=save;
+$('exerciseName').addEventListener('input',e=>{
+ const value=e.target.value.trim();
+ const match=workouts.find(w=>w.exercise.toLowerCase()===value.toLowerCase());
+ if(match)loadExercise(match.exercise);
+ else if(!value){currentExercise='';isDeload=false;clearSetRows();for(let i=0;i<3;i++)addSet('','',i===2);updateLast();}
+ else if(currentExercise.toLowerCase()!==value.toLowerCase()){currentExercise=value;isDeload=false;clearSetRows();for(let i=0;i<3;i++)addSet('','',i===2);updateLast();}
+});
+$('exerciseName').addEventListener('change',()=>{const value=$('exerciseName').value.trim();if(value)loadExercise(value,true);});
+$('tabLog').onclick=()=>show('log');$('tabHistory').onclick=()=>show('history');$('tabBackup').onclick=()=>show('backup');
+$('historyFilter').addEventListener('input',filterHistory);
+$('exportBtn').onclick=()=>{
+ const payload={app:'Workout Log',version:2,exportedAt:new Date().toISOString(),workouts};
+ const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download=`workout-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);
+};
+$('importFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  const data=JSON.parse(await file.text()),incoming=Array.isArray(data)?data:data.workouts;
+  if(!Array.isArray(incoming))throw new Error('This file does not look like a Workout Log backup.');
+  const seen=new Set(workouts.map(w=>w.id));let added=0;
+  incoming.forEach(w=>{if(w&&w.id&&!seen.has(w.id)&&typeof w.exercise==='string'&&Array.isArray(w.sets)){workouts.push({...w,isDeload:!!w.isDeload,sore:!!w.sore});seen.add(w.id);added++;}});
+  persist();alert(`Backup imported. ${added} new workout(s) added.`);e.target.value='';
+ }catch(err){alert('Could not import backup: '+err.message);e.target.value='';}
+};
+$('deleteAll').onclick=()=>{if(confirm('Permanently delete all workout data stored in this browser? Export a backup first if you may need it.')){workouts=[];persist();alert('Workout data deleted.');}};
+for(let i=0;i<3;i++)addSet('','',i===2);
+renderAll();
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 })();
 </script>
 </body>
