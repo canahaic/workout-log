@@ -3,11 +3,18 @@
 A small, phone-friendly workout tracker. It stores workout entries in the browser on the device; there is no account, server, or database.
 
 ## Features
-- Log an exercise, date, as many sets as needed.
-- Record weight and reps for each set.
-- See the most recent entry for an exercise while logging.
-- Browse and filter workout history.
-- Export a JSON backup and import it later.
+- Log one exercise at a time: sets with weight and reps, a working-set tag per set, and a "felt sore" flag.
+- Exercise names ignore letter case; suggestions use the spelling from your latest non-deload session.
+- Progressive-overload hints: a + button glows when one tap would push your estimated 1RM past your last regular session.
+- Deload suggestion after two sore sessions in a row.
+- History groups the day's exercises into one workout titled with the weekday and main muscle group (e.g. "Monday - Legs"); tap a day to see sets.
+- Estimated 1RM progress graphs for every exercise, filterable by typing.
+- 14 tracked muscles (chest, front/side/rear delts, lats, upper back, biceps, triceps, forearms, abs, quads, hamstrings, glutes, calves).
+- Each exercise has up to two primary muscles and any number of secondary muscles. A working set counts as 1 set for each primary muscle and ½ set for each secondary muscle (fractional counting, Pelland et al., *Sports Medicine*, 2026).
+- Built-in library of ~60 common exercises with default muscles, alphabetical and searchable by name or muscle (e.g. "chest", "delts", "legs"); edit any of them or add your own in **Settings → Exercises**.
+- Weekly working-set goals per muscle (research suggests roughly 10–20 sets per muscle per week), with a live countdown while logging and a small celebration when you hit one.
+- Settings: theme (default, black AMOLED, light), weight unit, 1RM formula, and a switch to hide the live 1RM estimate.
+- Export/import a JSON backup (workouts, muscle groups and goals).
 - Installable as a home-screen web app on supported phones.
 
 ## Add it to your phone
@@ -15,7 +22,7 @@ A small, phone-friendly workout tracker. It stores workout entries in the browse
 - **Android:** Open the URL in Chrome → menu (⋮) → Add to Home screen / Install app.
 
 ## Backups and privacy
-Data is saved in that browser's local storage. It does not automatically sync to another phone or browser. Export a backup from the **Backup** tab regularly. Store the `.json` file somewhere safe. To restore, open the app on the device and use **Import backup file**.
+Data is saved in that browser's local storage. It does not automatically sync to another phone or browser. Export a backup from the **Backup** tab regularly. Backups include workouts, your exercise muscle settings and weekly goals. Store the `.json` file somewhere safe. To restore, open the app on the device and use **Import backup file**.
 
 Clearing browser website data may erase the workout history. Private/incognito browsing may not retain it.
 
