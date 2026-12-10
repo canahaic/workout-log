@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="A simple private workout tracker.">
+  <link rel="manifest" href="manifest.json">
+  <title>Workout Log</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1220;--panel:#151f30;--panel2:#1c293c;--text:#f4f7fb;--muted:#9aa9bd;--line:#2a3a50;--accent:#8ee3b0;--danger:#ff9b9b}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+    main{width:min(100%,650px);margin:auto;padding:20px 16px 48px}
+    header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0 22px}
+    h1{font-size:25px;letter-spacing:.02em;margin:0}h2{font-size:18px;margin:0 0 14px}p{color:var(--muted);margin:5px 0 0}
+    .tag{font-size:12px;color:var(--accent);border:1px solid #315c49;padding:5px 9px;border-radius:20px}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:16px;margin:14px 0}
+    label{display:block;color:var(--muted);font-size:13px;margin:0 0 6px}
+    input,select,button{font:inherit}input,select{width:100%;min-width:0;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:11px;padding:13px 12px;outline:none}
+    input:focus,select:focus{border-color:var(--accent)}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.field{margin-bottom:12px}
+    button{border:0;border-radius:11px;padding:13px 15px;font-weight:700;cursor:pointer}
+    .primary{background:var(--accent);color:#102219;width:100%}.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+    .small{padding:8px 11px;font-size:13px}.danger{color:var(--danger);border-color:#754044}
+    .setrow{display:grid;grid-template-columns:34px 1fr 1fr 38px;gap:8px;align-items:center;margin:9px 0}
+    .setnum{color:var(--muted);font-size:13px;text-align:center}.setrow input{padding:11px 8px}
+    .setrow button{padding:8px;background:transparent;color:var(--danger);font-size:20px}
+    .actions{display:flex;gap:9px;margin-top:12px}.actions button{flex:1}
+    .exercise{padding:13px 0;border-top:1px solid var(--line)}.exercise:first-child{border-top:0;padding-top:0}
+    .exercisehead{display:flex;justify-content:space-between;gap:10px;align-items:start}
+    .exercise strong{font-size:16px}.meta{font-size:13px;color:var(--muted);margin-top:4px}
+    .pill{display:inline-block;background:var(--panel2);padding:4px 8px;border-radius:8px;margin:3px 4px 0 0;font-size:13px}
+    .empty{color:var(--muted);text-align:center;padding:18px 8px}
+    .tabs{display:flex;gap:8px;margin:14px 0}.tabs button{flex:1}
+    .tabs .active{background:var(--accent);color:#102219}
+    .hidden{display:none!important}.backuprow{display:flex;gap:9px}.backuprow button{flex:1}
+    input[type=file]{display:none}.note{font-size:12px;color:var(--muted);margin-top:10px}
+    @media(min-width:560px){main{padding-top:30px}.card{padding:19px}}
+  </style>
+</head>
+<body>
+<main>
+  <header><div><h1>WORKOUT LOG</h1><p>Simple. Consistent. Stronger.</p></div><span class="tag">PRIVATE</span></header>
+  <div class="tabs">
+    <button class="secondary active" id="tabLog" type="button">Log workout</button>
+    <button class="secondary" id="tabHistory" type="button">History</button>
+    <button class="secondary" id="tabBackup" type="button">Backup</button>
+  </div>
+
+  <section id="logView">
+    <div class="card">
+      <h2>Today's workout</h2>
+      <div class="field"><label for="workoutDate">Workout date</label><input id="workoutDate" type="date"></div>
+      <div class="field"><label for="exerciseName">Exercise</label><input id="exerciseName" list="exerciseOptions" placeholder="e.g. Bench press" autocomplete="off"><datalist id="exerciseOptions"></datalist></div>
+      <div class="row">
+        <div class="field"><label for="weightUnit">Weight unit</label><select id="weightUnit"><option value="lbs">Pounds (lbs)</option><option value="kg">Kilograms (kg)</option></select></div>
+        <div class="field"><label>Previous best / last entry</label><div id="lastEntry" class="meta" style="padding:12px 0">Choose an exercise</div></div>
+      </div>
+      <h2 style="margin-top:8px">Sets</h2>
+      <div class="setrow" style="color:var(--muted);font-size:12px"><span>SET</span><span>WEIGHT</span><span>REPS</span><span></span></div>
+      <div id="sets"></div>
+      <div class="actions"><button class="secondary" id="addSet" type="button">+ Add set</button><button class="secondary" id="clearSets" type="button">Clear sets</button></div>
+      <button class="primary" id="saveWorkout" type="button" style="margin-top:16px">Save workout</button>
+      <p class="note">Your entries are saved only in this browser on this device.</p>
+    </div>
+    <div class="card"><h2>Recent workouts</h2><div id="recentList" class="empty">No workouts saved yet.</div></div>
+  </section>
+
+  <section id="historyView" class="hidden">
+    <div class="card"><h2>Workout history</h2><div class="field"><label for="historyFilter">Filter by exercise</label><input id="historyFilter" placeholder="Search exercises..."></div><div id="historyList" class="empty">No workouts saved yet.</div></div>
+  </section>
+
+  <section id="backupView" class="hidden">
+    <div class="card">
+      <h2>Backup & restore</h2>
+      <p style="margin-bottom:16px">Export your workout history to a backup file. Keep it somewhere safe, such as your cloud drive.</p>
+      <button class="primary" id="exportBtn" type="button">Export backup (.json)</button>
+      <div style="height:12px"></div>
+      <label class="secondary" for="importFile" style="display:block;text-align:center;padding:13px;cursor:pointer;border-radius:11px;color:var(--text)">Import backup file</label>
+      <input id="importFile" type="file" accept=".json,application/json">
+      <p class="note">Import merges the backup with workouts on this device and avoids duplicate entries.</p>
+      <div style="height:14px"></div>
+      <button class="secondary danger" id="deleteAll" type="button" style="width:100%">Delete all workout data</button>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const KEY = 'simpleWorkoutLog_v1';
+  let workouts = load();
+  let setCount = 3;
+  const $ = id => document.getElementById(id);
+  const today = new Date();
+  $('workoutDate').value = new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+
+  function load(){ try { const v=JSON.parse(localStorage.getItem(KEY)||'[]'); return Array.isArray(v)?v:[]; } catch { return []; } }
+  function persist(){ localStorage.setItem(KEY,JSON.stringify(workouts)); renderAll(); }
+  function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+  function addSet(weight='',reps=''){
+    const n=$('sets').children.length+1, row=document.createElement('div'); row.className='setrow';
+    row.innerHTML=`<span class="setnum">${n}</span><input type="number" min="0" step="any" inputmode="decimal" placeholder="0" aria-label="Set ${n} weight" value="${weight}"><input type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Set ${n} reps" value="${reps}"><button type="button" aria-label="Remove set">×</button>`;
+    row.querySelector('button').addEventListener('click',()=>{row.remove(); renumberSets();});
+    $('sets').appendChild(row);
+  }
+  function renumberSets(){[...$('sets').children].forEach((r,i)=>r.querySelector('.setnum').textContent=i+1);}
+  function currentSets(){return [...$('sets').children].map(r=>({weight:Number(r.children[1].value),reps:Number(r.children[2].value)})).filter(s=>s.weight>=0&&s.reps>0&&rHasValue(s));}
+  function rHasValue(s){return Number.isFinite(s.weight)&&Number.isFinite(s.reps);}
+  function latestFor(name){return workouts.filter(w=>w.exercise.toLowerCase()===name.toLowerCase()).sort((a,b)=>b.date.localeCompare(a.date))[0];}
+  function updateLast(){const name=$('exerciseName').value.trim(),last=name&&latestFor(name);$('lastEntry').textContent=last?`${last.sets.map(s=>`${s.weight} ${last.unit} × ${s.reps}`).join(' · ')}`:'No previous entry';}
+  function save(){
+    const exercise=$('exerciseName').value.trim(), date=$('workoutDate').value, sets=currentSets(), unit=$('weightUnit').value;
+    if(!exercise){alert('Enter an exercise name first.');$('exerciseName').focus();return;}
+    if(!date||!sets.length){alert('Add at least one set with reps before saving.');return;}
+    workouts.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random(),date,exercise,unit,sets,createdAt:new Date().toISOString()});
+    persist(); $('exerciseName').value=''; $('sets').innerHTML=''; for(let i=0;i<3;i++)addSet(); $('lastEntry').textContent='Choose an exercise'; window.scrollTo({top:0,behavior:'smooth'});
+  }
+  function workoutHtml(w,withDelete=false){
+    const sets=w.sets.map((s,i)=>`<span class="pill">Set ${i+1}: ${s.weight} ${escapeHtml(w.unit)} × ${s.reps}</span>`).join('');
+    return `<div class="exercise"><div class="exercisehead"><div><strong>${escapeHtml(w.exercise)}</strong><div class="meta">${escapeHtml(w.date)}</div></div>${withDelete?`<button class="secondary small danger" data-delete="${escapeHtml(w.id)}">Delete</button>`:''}</div><div>${sets}</div></div>`;
+  }
+  function bindDeletes(root){root.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',()=>{if(confirm('Delete this workout entry?')){workouts=workouts.filter(w=>w.id!==b.dataset.delete);persist();}}));}
+  function renderAll(){
+    const sorted=[...workouts].sort((a,b)=>b.date.localeCompare(a.date)||String(b.createdAt).localeCompare(String(a.createdAt)));
+    $('recentList').innerHTML=sorted.length?sorted.slice(0,5).map(w=>workoutHtml(w,true)).join(''):'<div class="empty">No workouts saved yet.</div>';
+    $('historyList').innerHTML=sorted.length?sorted.map(w=>workoutHtml(w,true)).join(''):'<div class="empty">No workouts saved yet.</div>';
+    bindDeletes($('recentList'));bindDeletes($('historyList'));
+    const names=[...new Set(workouts.map(w=>w.exercise))].sort((a,b)=>a.localeCompare(b));
+    $('exerciseOptions').innerHTML=names.map(n=>`<option value="${escapeHtml(n)}">`).join('');
+  }
+  function show(view){
+    ['log','history','backup'].forEach(v=>$(v+'View').classList.toggle('hidden',v!==view));
+    ['Log','History','Backup'].forEach(v=>{const active=v.toLowerCase()===view; $('tab'+v).classList.toggle('active',active);});
+    if(view==='history')filterHistory();
+  }
+  function filterHistory(){
+    const q=$('historyFilter').value.toLowerCase();
+    const sorted=[...workouts].sort((a,b)=>b.date.localeCompare(a.date));
+    const found=sorted.filter(w=>w.exercise.toLowerCase().includes(q));
+    $('historyList').innerHTML=found.length?found.map(w=>workoutHtml(w,true)).join(''):'<div class="empty">No matching workouts.</div>';bindDeletes($('historyList'));
+  }
+  $('addSet').onclick=()=>addSet();$('clearSets').onclick=()=>{$('sets').innerHTML='';addSet();};
+  $('saveWorkout').onclick=save;$('exerciseName').addEventListener('input',updateLast);
+  $('tabLog').onclick=()=>show('log');$('tabHistory').onclick=()=>show('history');$('tabBackup').onclick=()=>show('backup');
+  $('historyFilter').addEventListener('input',filterHistory);
+  $('exportBtn').onclick=()=>{
+    const payload={app:'Workout Log',version:1,exportedAt:new Date().toISOString(),workouts};
+    const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=`workout-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);
+  };
+  $('importFile').onchange=async e=>{
+    const file=e.target.files[0];if(!file)return;
+    try{
+      const data=JSON.parse(await file.text()), incoming=Array.isArray(data)?data:data.workouts;
+      if(!Array.isArray(incoming))throw new Error('This file does not look like a Workout Log backup.');
+      const seen=new Set(workouts.map(w=>w.id));let added=0;
+      incoming.forEach(w=>{if(w&&w.id&&!seen.has(w.id)&&typeof w.exercise==='string'&&Array.isArray(w.sets)){workouts.push(w);seen.add(w.id);added++;}});
+      persist();alert(`Backup imported. ${added} new workout(s) added.`);e.target.value='';
+    }catch(err){alert('Could not import backup: '+err.message);e.target.value='';}
+  };
+  $('deleteAll').onclick=()=>{if(confirm('Permanently delete all workout data stored in this browser? Export a backup first if you may need it.')){workouts=[];persist();alert('Workout data deleted.');}};
+  for(let i=0;i<3;i++)addSet();renderAll();
+  if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
