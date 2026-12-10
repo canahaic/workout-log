@@ -272,7 +272,25 @@ $('importFile').onchange=async e=>{
 $('deleteAll').onclick=()=>{if(confirm('Permanently delete all workout data stored in this browser? Export a backup first if you may need it.')){workouts=[];persist();alert('Workout data deleted.');}};
 for(let i=0;i<3;i++)addSet('','',i===2);
 renderAll();
-if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if ('serviceWorker' in navigator &&
+    location.protocol.startsWith('http')) {
+
+  let refreshing = false;
+
+  navigator.serviceWorker.addEventListener(
+    'controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    }
+  );
+
+  navigator.serviceWorker.register('./sw.js', {
+    updateViaCache: 'none'
+  }).then(registration => {
+    registration.update();
+  }).catch(console.error);
+}
 })();
 </script>
 </body>
