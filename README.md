@@ -27,3 +27,7 @@ A small, phone-friendly workout tracker. It stores workout entries in the browse
 Data is saved in that browser's local storage. It does not automatically sync to another phone or browser. Export a backup from the **Backup** tab regularly. Store the `.json` file somewhere safe. To restore, open the app on the device and use **Import backup file**.
 
 Clearing browser website data may erase the workout history. Private/incognito browsing may not retain it.
+
+
+## Progressive overload feedback
+When you enter an exercise, the app shows the latest logged workout and a simple next target: add a rep to the previous final set, then consider a small weight increase once you can match or exceed that rep count. While entering sets, it compares each set with the same set number in the most recent workout and marks a set as outperformed when you lift more weight, or the same weight for more reps. This is a simple guide, not an automatic training prescription.

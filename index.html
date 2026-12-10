@@ -54,8 +54,9 @@
       <div class="field"><label for="exerciseName">Exercise</label><input id="exerciseName" list="exerciseOptions" placeholder="e.g. Bench press" autocomplete="off"><datalist id="exerciseOptions"></datalist></div>
       <div class="row">
         <div class="field"><label for="weightUnit">Weight unit</label><select id="weightUnit"><option value="lbs">Pounds (lbs)</option><option value="kg">Kilograms (kg)</option></select></div>
-        <div class="field"><label>Previous best / last entry</label><div id="lastEntry" class="meta" style="padding:12px 0">Choose an exercise</div></div>
+        <div class="field"><label>Previous workout</label><div id="lastEntry" class="meta" style="padding:12px 0">Choose an exercise</div></div>
       </div>
+      <div id="overloadTip" class="meta" style="background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:12px;margin:4px 0 16px">Enter an exercise to see your next progression target.</div>
       <h2 style="margin-top:8px">Sets</h2>
       <div class="setrow" style="color:var(--muted);font-size:12px"><span>SET</span><span>WEIGHT</span><span>REPS</span><span></span></div>
       <div id="sets"></div>
@@ -98,15 +99,42 @@
   function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
   function addSet(weight='',reps=''){
     const n=$('sets').children.length+1, row=document.createElement('div'); row.className='setrow';
-    row.innerHTML=`<span class="setnum">${n}</span><input type="number" min="0" step="any" inputmode="decimal" placeholder="0" aria-label="Set ${n} weight" value="${weight}"><input type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Set ${n} reps" value="${reps}"><button type="button" aria-label="Remove set">×</button>`;
+    row.innerHTML=`<span class="setnum">${n}</span><input type="number" min="0" step="any" inputmode="decimal" placeholder="0" aria-label="Set ${n} weight" value="${weight}"><input type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Set ${n} reps" value="${reps}"><button type="button" aria-label="Remove set">×</button><div class="set-feedback meta" style="grid-column:2/4;min-height:17px"></div>`;
     row.querySelector('button').addEventListener('click',()=>{row.remove(); renumberSets();});
+    row.querySelectorAll('input').forEach(input=>input.addEventListener('input',updateSetFeedback));
     $('sets').appendChild(row);
+    updateSetFeedback();
   }
-  function renumberSets(){[...$('sets').children].forEach((r,i)=>r.querySelector('.setnum').textContent=i+1);}
+  function renumberSets(){[...$('sets').children].forEach((r,i)=>r.querySelector('.setnum').textContent=i+1);updateSetFeedback();}
+  function updateSetFeedback(){
+    const name=$('exerciseName').value.trim(), last=name&&latestFor(name);
+    [...$('sets').children].forEach((row,i)=>{
+      const weight=Number(row.children[1].value), reps=Number(row.children[2].value), feedback=row.querySelector('.set-feedback');
+      const prior=last&&last.sets[i];
+      if(!name||!last){feedback.textContent='';return;}
+      if(!row.children[1].value||!row.children[2].value){feedback.textContent=prior?`Last time: ${prior.weight} ${last.unit} × ${prior.reps}`:'';return;}
+      if(!prior){feedback.textContent='New set — no matching set last time.';return;}
+      const better=weight>prior.weight||(weight===prior.weight&&reps>prior.reps);
+      const same=weight===prior.weight&&reps===prior.reps;
+      feedback.textContent=better?'↑ Outperformed this set last time':same?'Matched this set last time':'Previous: '+prior.weight+' '+last.unit+' × '+prior.reps;
+      feedback.style.color=better?'var(--accent)':'var(--muted)';
+    });
+  }
   function currentSets(){return [...$('sets').children].map(r=>({weight:Number(r.children[1].value),reps:Number(r.children[2].value)})).filter(s=>s.weight>=0&&s.reps>0&&rHasValue(s));}
   function rHasValue(s){return Number.isFinite(s.weight)&&Number.isFinite(s.reps);}
   function latestFor(name){return workouts.filter(w=>w.exercise.toLowerCase()===name.toLowerCase()).sort((a,b)=>b.date.localeCompare(a.date))[0];}
-  function updateLast(){const name=$('exerciseName').value.trim(),last=name&&latestFor(name);$('lastEntry').textContent=last?`${last.sets.map(s=>`${s.weight} ${last.unit} × ${s.reps}`).join(' · ')}`:'No previous entry';}
+  function updateLast(){
+    const name=$('exerciseName').value.trim(), last=name&&latestFor(name);
+    $('lastEntry').textContent=last?`${last.sets.map(s=>`${s.weight} ${last.unit} × ${s.reps}`).join(' · ')}`:'No previous entry';
+    const tip=$('overloadTip');
+    if(!name){tip.textContent='Enter an exercise to see your next progression target.';return;}
+    if(!last){tip.textContent='First time logging this exercise — save your sets to establish a baseline.';return;}
+    const prev=last.sets[last.sets.length-1];
+    const step=last.unit==='kg'?2.5:5;
+    if(prev && prev.reps>0){
+      tip.innerHTML=`<strong>Next progression target:</strong> Last set was ${prev.weight} ${escapeHtml(last.unit)} × ${prev.reps}. Aim for ${prev.weight} ${escapeHtml(last.unit)} × ${prev.reps+1} reps. Once you can match or exceed that rep count, try ${Number((prev.weight+step).toFixed(2))} ${escapeHtml(last.unit)} and build reps again.`;
+    } else tip.textContent='Log a set to get a progression target.';
+  }
   function save(){
     const exercise=$('exerciseName').value.trim(), date=$('workoutDate').value, sets=currentSets(), unit=$('weightUnit').value;
     if(!exercise){alert('Enter an exercise name first.');$('exerciseName').focus();return;}
@@ -139,7 +167,8 @@
     $('historyList').innerHTML=found.length?found.map(w=>workoutHtml(w,true)).join(''):'<div class="empty">No matching workouts.</div>';bindDeletes($('historyList'));
   }
   $('addSet').onclick=()=>addSet();$('clearSets').onclick=()=>{$('sets').innerHTML='';addSet();};
-  $('saveWorkout').onclick=save;$('exerciseName').addEventListener('input',updateLast);
+  $('weightUnit').addEventListener('change',updateLast);
+  $('saveWorkout').onclick=save;$('exerciseName').addEventListener('input',()=>{updateLast();updateSetFeedback();});
   $('tabLog').onclick=()=>show('log');$('tabHistory').onclick=()=>show('history');$('tabBackup').onclick=()=>show('backup');
   $('historyFilter').addEventListener('input',filterHistory);
   $('exportBtn').onclick=()=>{
