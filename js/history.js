@@ -183,8 +183,13 @@ function drawChart(canvas, data) {
 
 function renderCharts() {
   const q = exKey($('progressFilter').value);
+  const muscle = $('progressMuscleFilter')?.value || '';
   const all = exerciseIndex().map(e => ({ ...e, data: chartData(e.key) })).filter(e => e.data.length);
-  const shown = all.filter(e => e.key.includes(q));
+  const shown = all.filter(e => {
+    const p = profileFor(e.name);
+    const muscleMatch = !muscle || (p && [...p.primary, ...p.secondary].includes(muscle));
+    return muscleMatch && (!q || matchesSearch(e.name, q));
+  });
   const u = unit();
 
   $('progressSummary').textContent = !all.length ? 'Save an exercise to see its 1RM history.'

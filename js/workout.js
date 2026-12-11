@@ -57,41 +57,52 @@ function addSet({ weight = '', reps = '', working = false } = {}) {
   const row = document.createElement('div');
   row.className = 'setrow';
   row.innerHTML = `
-    <span class="setnum"></span>
-    <div class="set-control">
-      <input class="weight-input" type="number" min="0" step="${unitStep()}" inputmode="decimal" placeholder="0" aria-label="Weight" value="${escapeHtml(weight)}">
-      <button class="step-btn" type="button" data-step="weight" data-dir="-1" aria-label="Decrease weight">−</button>
-      <button class="step-btn" type="button" data-step="weight" data-dir="1" aria-label="Increase weight">+</button>
+    <div class="metric-col set-weight-col">
+      <div class="metric-value-wrap">
+        <input class="weight-input metric-input" type="number" min="0" step="${unitStep()}" inputmode="decimal" placeholder="0" aria-label="Weight" value="${escapeHtml(weight)}">
+        <span class="metric-unit">${unit()}</span>
+      </div>
+      <div class="nudge-capsule">
+        <button class="step-btn nudge-btn" type="button" data-step="weight" data-dir="-1" aria-label="Decrease weight">−${unitStep()}</button>
+        <button class="step-btn nudge-btn" type="button" data-step="weight" data-dir="1" aria-label="Increase weight">+${unitStep()}</button>
+      </div>
     </div>
-    <div class="set-control">
-      <input class="reps-input" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Reps" value="${escapeHtml(reps)}">
-      <button class="step-btn" type="button" data-step="reps" data-dir="-1" aria-label="Decrease reps">−</button>
-      <button class="step-btn" type="button" data-step="reps" data-dir="1" aria-label="Increase reps">+</button>
+    <div class="metric-col set-reps-col">
+      <div class="metric-value-wrap">
+        <input class="reps-input metric-input" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Reps" value="${escapeHtml(reps)}">
+        <span class="metric-unit">reps</span>
+      </div>
+      <div class="nudge-capsule">
+        <button class="step-btn nudge-btn" type="button" data-step="reps" data-dir="-1" aria-label="Decrease reps">−1</button>
+        <button class="step-btn nudge-btn" type="button" data-step="reps" data-dir="1" aria-label="Increase reps">+1</button>
+      </div>
     </div>
-    <button class="remove-set" type="button" aria-label="Remove set">×</button>
-    <div class="set-extra">
-      <button class="work-toggle" type="button" aria-pressed="${working}">Working set</button>
-      <div class="set-feedback"></div>
-    </div>`;
+    <div class="set-meta-col">
+      <span class="set-label">SET <span class="setnum"></span></span>
+      <button class="work-toggle" type="button" aria-pressed="${working}" aria-label="Toggle working set">W</button>
+      <button class="remove-set" type="button" aria-label="Remove set">×</button>
+    </div>
+    <div class="set-feedback" aria-live="polite"></div>`;
 
   const parts = rowParts(row);
   row.querySelector('.remove-set').addEventListener('click', () => { row.remove(); refreshSets(); });
   parts.working.addEventListener('click', () => {
     parts.working.setAttribute('aria-pressed', String(!isWorking(row)));
+    row.classList.toggle('is-working', !isWorking(row));
     updateCountdown();
   });
+  row.classList.toggle('is-working', working);
   row.querySelectorAll('[data-step]').forEach(btn => btn.addEventListener('click', () => {
     const dir = Number(btn.dataset.dir);
     if (btn.dataset.step === 'weight') {
-      const s = unitStep();
-      parts.weight.value = String(Math.max(0, roundTo(Number(parts.weight.value || 0) + dir * s, s)));
+      const step = unitStep();
+      parts.weight.value = String(Math.max(0, roundTo(Number(parts.weight.value || 0) + dir * step, step)));
     } else {
       parts.reps.value = String(Math.max(0, Number(parts.reps.value || 0) + dir));
     }
     refreshSets();
   }));
   [parts.weight, parts.reps].forEach(input => input.addEventListener('input', refreshSets));
-
   $('sets').appendChild(row);
   refreshSets();
 }
@@ -118,10 +129,27 @@ function currentSets() {
 // Everything derived from the set rows is recomputed here, so adding,
 // removing or editing a set can never leave stale numbering or hints behind.
 function refreshSets() {
-  setRows().forEach((row, i) => { row.querySelector('.setnum').textContent = i + 1; row.dataset.setNumber = i + 1; });
+  setRows().forEach((row, i) => { row.querySelector('.setnum').textContent = i + 1; row.classList.toggle('is-working', isWorking(row)); });
   updateSetFeedback();
+  updatePrHighlight();
   updateEstimateAndHints();
   updateCountdown();
+}
+
+function updatePrHighlight() {
+  const name = $('exerciseName').value.trim();
+  const history = name ? sessionsFor(name).filter(w => !w.isDeload) : [];
+  const best = history.reduce((max, session) => Math.max(max, bestEstimate(session.sets) || 0), 0);
+  setRows().forEach(row => {
+    const { weight, reps } = rowParts(row);
+    const estimate = estimateOneRm(Number(weight.value), Number(reps.value));
+    const near = best > 0 && estimate !== null && estimate >= best * 0.97;
+    const pr = best > 0 && estimate !== null && estimate > best + 1e-6;
+    [weight, reps].forEach(input => {
+      input.classList.toggle('near-pr', near && !pr);
+      input.classList.toggle('new-pr', pr);
+    });
+  });
 }
 
 function updateSetFeedback() {

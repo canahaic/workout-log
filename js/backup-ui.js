@@ -123,6 +123,10 @@ $('saveExercise').addEventListener('click', saveExercise);
 
 $('historyFilter').addEventListener('input', renderHistory);
 $('progressFilter').addEventListener('input', renderCharts);
+if ($('progressMuscleFilter')) {
+  $('progressMuscleFilter').innerHTML = '<option value="">All muscle groups</option>' + MUSCLES.map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
+  $('progressMuscleFilter').addEventListener('change', renderCharts);
+}
 
 $('goalsTen').addEventListener('click', () => setAllGoals(10));
 $('goalsOff').addEventListener('click', () => setAllGoals(0));
