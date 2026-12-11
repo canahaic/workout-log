@@ -1,8 +1,22 @@
 
 // Change this version whenever you publish an app update.
 const CACHE_NAME = 'workout-log-v10';
-const APP_FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
-
+const APP_FILES = [
+  './',
+  './index.html',
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png',
+  './css/style.css',
+  './js/data.js',
+  './js/core.js',
+  './js/progression.js',
+  './js/workout.js',
+  './js/exercises.js',
+  './js/history.js',
+  './js/goals.js',
+  './js/backup-ui.js'
+];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
