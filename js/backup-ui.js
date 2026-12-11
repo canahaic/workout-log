@@ -28,7 +28,6 @@ async function importBackup(e) {
       added++;
     });
 
-    // Keep this device's choices; only fill in what it doesn't have yet.
     if (data.settings) {
       const inc = normalizeSettings(data.settings);
       Object.entries(inc.exercises).forEach(([k, p]) => { if (!settings.exercises[k]) settings.exercises[k] = p; });
@@ -38,7 +37,7 @@ async function importBackup(e) {
     }
     saveWorkouts();
     updateExerciseInfo();
-    alert(`Backup imported. ${added} new ${added === 1 ? 'entry' : 'entries'} added.`);
+    toast(`Imported ${added} new ${added === 1 ? 'entry' : 'entries'}`);
   } catch (err) {
     alert('Could not import backup: ' + err.message);
   }
@@ -55,20 +54,28 @@ function deleteAll() {
 /* =====================================================================
    Navigation & rendering
    ===================================================================== */
-const isVisible = view => !document.querySelector(`[data-view="${view}"]`).classList.contains('hidden');
+const VIEW_TITLES = { log: 'Log', history: 'History', progress: 'Progress', settings: 'Settings' };
+const isVisible = view => {
+  const el = $(`view-${view}`);
+  return el && !el.hidden;
+};
 
-function setMenu(open) {
-  // Navigation stays visible as a persistent tab bar.
-  $('menu').classList.remove('hidden');
-  $('menuBtn').setAttribute('aria-expanded', 'true');
-}
 function show(view) {
-  document.querySelectorAll('[data-view]').forEach(s => s.classList.toggle('hidden', s.dataset.view !== view));
-  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === view));
-  setMenu(false);
-  window.scrollTo({ top: 0 });
-  if (view === 'progress') renderCharts();
-  if (view === 'settings') { renderGoals(); renderExerciseList(); renderRecovery(); }
+  document.querySelectorAll('.view').forEach(s => {
+    const active = s.id === `view-${view}`;
+    s.hidden = !active;
+    s.classList.toggle('active', active);
+  });
+  document.querySelectorAll('.nav-item').forEach(b => {
+    b.classList.toggle('active', b.dataset.view === view);
+  });
+  if ($('stickySaveBar')) $('stickySaveBar').hidden = view !== 'log';
+  if ($('pageTitle')) $('pageTitle').textContent = VIEW_TITLES[view] || 'Log';
+  const scroller = document.querySelector('.main-scroll');
+  if (scroller) scroller.scrollTo({ top: 0 });
+  if (view === 'progress') { renderCharts(); renderGoals(); renderRecovery(); }
+  if (view === 'history') renderHistory();
+  if (view === 'settings') renderExerciseList();
 }
 
 function renderAll() {
@@ -84,140 +91,200 @@ function renderAll() {
 function applyTheme() {
   if (settings.theme === 'default') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = settings.theme;
-  document.querySelector('meta[name="theme-color"]').setAttribute('content', THEMES[settings.theme]);
-  $('themeSetting').value = settings.theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', THEMES[settings.theme] || THEMES.default);
+  if ($('themeSelect')) $('themeSelect').value = settings.theme;
   if (isVisible('progress')) renderCharts();
 }
 
 function applyUnit() {
-  $('unitSetting').value = unit();
-  $('weightHeader').textContent = unit().toUpperCase();
-  document.querySelectorAll('#sets .weight-input').forEach(input => { input.step = unitStep(); });
+  if ($('unitSelect')) $('unitSelect').value = unit();
+  document.querySelectorAll('#setsContainer .weight-input').forEach(input => { input.step = unitStep(); });
+  document.querySelectorAll('#setsContainer .weight-unit-lbl').forEach(el => { el.textContent = unit(); });
 }
 
 /* =====================================================================
    Wiring
    ===================================================================== */
-$('menuBtn').addEventListener('click', () => setMenu($('menu').classList.contains('hidden')));
-document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
-document.addEventListener('click', e => { if (!e.target.closest('.menu-wrap')) setMenu(false); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
+document.querySelectorAll('.nav-item').forEach(b => b.addEventListener('click', () => show(b.dataset.view)));
 
-$('workoutDate').value = localDateStr(new Date());
-$('workoutDate').addEventListener('change', updateCountdown);
-$('musclesBtn').addEventListener('click', () => openEditor($('exerciseName').value));
-$('exerciseName').addEventListener('input', onExerciseInput);
-$('exerciseName').addEventListener('change', () => loadExercise($('exerciseName').value));
-attachSuggestions($('exerciseName'), $('exerciseSuggestions'), name => loadExercise(name, true));
+if ($('themeBtn')) {
+  $('themeBtn').addEventListener('click', () => {
+    const order = ['default', 'amoled', 'light'];
+    settings.theme = order[(order.indexOf(settings.theme) + 1) % order.length];
+    saveSettings();
+    applyTheme();
+  });
+}
 
-$('addSet').addEventListener('click', () => {
-  const prev = setRows().at(-1);
-  addSet({ working: !!prev && isWorking(prev) });
-});
-$('discardExercise').addEventListener('click', discardExercise);
-// Save the draft after anything in the log form changes (handlers on the
-// inputs and buttons themselves run first, then the event reaches the card).
-['input', 'change', 'click'].forEach(type => $('logCard').addEventListener(type, saveDraft));
+if ($('workoutDate')) {
+  $('workoutDate').value = localDateStr(new Date());
+  $('workoutDate').addEventListener('change', updateCountdown);
+}
+
+if ($('exerciseInput')) {
+  $('exerciseInput').addEventListener('input', onExerciseInput);
+  $('exerciseInput').addEventListener('change', () => loadExercise($('exerciseInput').value));
+  attachSuggestions($('exerciseInput'), $('exerciseSuggestions'), name => loadExercise(name, true));
+}
+
+if ($('clearExerciseBtn')) {
+  $('clearExerciseBtn').addEventListener('click', () => {
+    discardExercise();
+    $('exerciseInput')?.focus();
+  });
+}
+
+if ($('browseExercisesBtn')) {
+  $('browseExercisesBtn').addEventListener('click', () => {
+    if (typeof openExercisePicker === 'function') openExercisePicker();
+    else openEditor($('exerciseInput')?.value || '');
+  });
+}
+
+if ($('soreCheck')) {
+  $('soreCheck').addEventListener('change', saveDraft);
+}
+
+if ($('addSetBtn')) {
+  $('addSetBtn').addEventListener('click', () => {
+    const prev = setRows().at(-1);
+    const p = prev ? rowParts(prev) : null;
+    addSet({
+      weight: p ? p.weight.value : '',
+      reps: '',
+      working: prev ? isWorking(prev) : true,
+    });
+  });
+}
+
+if ($('copyLastSetBtn')) {
+  $('copyLastSetBtn').addEventListener('click', () => {
+    const prev = setRows().at(-1);
+    if (!prev) return addSet({ working: true });
+    const p = rowParts(prev);
+    addSet({ weight: p.weight.value, reps: p.reps.value, working: isWorking(prev) });
+  });
+}
+
+const logCard = document.querySelector('.entry-card');
+if (logCard) {
+  ['input', 'change', 'click'].forEach(type => logCard.addEventListener(type, saveDraft));
+}
 window.addEventListener('pagehide', saveDraft);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveDraft(); });
-$('saveExercise').addEventListener('click', saveExercise);
 
-$('historyFilter').addEventListener('input', renderHistory);
-$('progressFilter').addEventListener('input', renderCharts);
+if ($('saveEntryBtn')) $('saveEntryBtn').addEventListener('click', saveExercise);
+if ($('historySearchInput')) $('historySearchInput').addEventListener('input', renderHistory);
+if ($('chartExerciseSelect')) $('chartExerciseSelect').addEventListener('change', renderCharts);
+if ($('progressFilter')) $('progressFilter').addEventListener('input', renderCharts);
 
-$('goalsTen').addEventListener('click', () => setAllGoals(10));
-$('goalsOff').addEventListener('click', () => setAllGoals(0));
-$('exerciseFilter').addEventListener('input', renderExerciseList);
-$('addExercise').addEventListener('click', () => openEditor($('exerciseFilter').value, { isNew: true }));
-$('dialogName').addEventListener('input', updateRenameNote);
-$('dialogDelete').addEventListener('click', deleteExerciseFromEditor);
-$('entrySave').addEventListener('click', saveEntryEditor);
-$('entryCancel').addEventListener('click', () => $('entryDialog').close());
-$('entryDelete').addEventListener('click', deleteEntryFromEditor);
-$('entryAddSet').addEventListener('click', () => {
-  const last = $('entrySets').lastElementChild;
-  entrySetRow(last ? { weight: last.querySelector('.weight-input').value, working: last.querySelector('.work-toggle').getAttribute('aria-pressed') === 'true' } : {});
+if ($('goalsTen')) $('goalsTen').addEventListener('click', () => setAllGoals(10));
+if ($('goalsOff')) $('goalsOff').addEventListener('click', () => setAllGoals(0));
+if ($('exerciseFilter')) $('exerciseFilter').addEventListener('input', renderExerciseList);
+if ($('addExercise')) $('addExercise').addEventListener('click', () => openEditor($('exerciseFilter')?.value || '', { isNew: true }));
+if ($('dialogName')) $('dialogName').addEventListener('input', updateRenameNote);
+if ($('dialogDelete')) $('dialogDelete').addEventListener('click', deleteExerciseFromEditor);
+if ($('entrySave')) $('entrySave').addEventListener('click', saveEntryEditor);
+if ($('entryCancel')) $('entryCancel').addEventListener('click', () => $('entryDialog')?.close());
+if ($('entryDelete')) $('entryDelete').addEventListener('click', deleteEntryFromEditor);
+if ($('entryAddSet')) {
+  $('entryAddSet').addEventListener('click', () => {
+    const last = $('entrySets')?.lastElementChild;
+    entrySetRow(last ? {
+      weight: last.querySelector('.weight-input').value,
+      working: last.querySelector('.work-toggle').getAttribute('aria-pressed') === 'true',
+    } : {});
+  });
+}
+if ($('dialogSave')) $('dialogSave').addEventListener('click', saveEditor);
+if ($('dialogCancel')) $('dialogCancel').addEventListener('click', () => $('exerciseDialog')?.close());
+if ($('dialogReset')) $('dialogReset').addEventListener('click', resetEditor);
+
+[['stallThreshold', 'stallThreshold'], ['soreThreshold', 'soreThreshold']].forEach(([id, keyName]) => {
+  if ($(id)) {
+    $(id).value = settings[keyName];
+    $(id).addEventListener('change', e => {
+      settings[keyName] = Number(e.target.value);
+      saveSettings();
+      renderRecovery();
+      updateGuidance($('exerciseInput')?.value.trim() || '');
+    });
+  }
 });
-$('dialogSave').addEventListener('click', saveEditor);
-$('dialogCancel').addEventListener('click', () => $('exerciseDialog').close());
-$('dialogReset').addEventListener('click', resetEditor);
 
-[['stallThreshold', 'stallThreshold'], ['soreThreshold', 'soreThreshold']].forEach(([id, keyName]) =>
-  $(id).addEventListener('change', e => {
-    settings[keyName] = Number(e.target.value);
-    saveSettings();
-    renderRecovery();
-    updateGuidance($('exerciseName').value.trim());
-  }));
-
-// Collapsible settings sections remember whether they're open.
 const UI_KEY = 'simpleWorkoutLog_ui_v1';
 function applyFolds() {
   let open = {};
-  try { open = JSON.parse(localStorage.getItem(UI_KEY) || '{}').folds || {}; } catch { /* default state */ }
-  document.querySelectorAll('details.fold').forEach(d => {
-    if (d.dataset.fold in open) d.open = !!open[d.dataset.fold];
+  try { open = JSON.parse(localStorage.getItem(UI_KEY) || '{}').folds || {}; } catch {}
+  document.querySelectorAll('details.collapsible').forEach((d, idx) => {
+    const key = d.id || `fold_${idx}`;
+    if (key in open) d.open = !!open[key];
     d.addEventListener('toggle', () => {
       const folds = {};
-      document.querySelectorAll('details.fold').forEach(x => { folds[x.dataset.fold] = x.open; });
+      document.querySelectorAll('details.collapsible').forEach((x, i) => { folds[x.id || `fold_${i}`] = x.open; });
       localStorage.setItem(UI_KEY, JSON.stringify({ folds }));
     });
   });
 }
 
-$('themeSetting').addEventListener('change', e => {
-  settings.theme = e.target.value;
-  saveSettings();
-  applyTheme();
-});
-$('unitSetting').addEventListener('change', e => {
-  settings.unit = e.target.value;
-  saveSettings();
-  applyUnit();
-  if (currentExercise) loadExercise(currentExercise, true); // re-prefill in the new unit
-  else refreshSets();
-});
-$('showEstimate').checked = settings.showEstimate;
-$('showEstimate').addEventListener('change', e => {
-  settings.showEstimate = e.target.checked;
-  saveSettings();
-  refreshSets();
-});
-$('oneRmFormula').value = settings.formula;
-$('oneRmFormula').addEventListener('change', e => {
-  settings.formula = e.target.value;
-  saveSettings();
-  refreshSets();
-});
+if ($('themeSelect')) {
+  $('themeSelect').addEventListener('change', e => {
+    settings.theme = e.target.value;
+    saveSettings();
+    applyTheme();
+  });
+}
+if ($('unitSelect')) {
+  $('unitSelect').addEventListener('change', e => {
+    settings.unit = e.target.value;
+    saveSettings();
+    applyUnit();
+    if (currentExercise) loadExercise(currentExercise, true);
+    else refreshSets();
+  });
+}
+if ($('showEstimate')) {
+  $('showEstimate').checked = settings.showEstimate;
+  $('showEstimate').addEventListener('change', e => {
+    settings.showEstimate = e.target.checked;
+    saveSettings();
+    refreshSets();
+  });
+}
+if ($('oneRmFormula')) {
+  $('oneRmFormula').value = settings.formula;
+  $('oneRmFormula').addEventListener('change', e => {
+    settings.formula = e.target.value;
+    saveSettings();
+    refreshSets();
+  });
+}
 
-$('exportBtn').addEventListener('click', exportBackup);
-$('importFile').addEventListener('change', importBackup);
-$('deleteAll').addEventListener('click', deleteAll);
+if ($('exportJsonBtn')) $('exportJsonBtn').addEventListener('click', exportBackup);
+if ($('importJsonInput')) $('importJsonInput').addEventListener('change', importBackup);
+if ($('deleteAll')) $('deleteAll').addEventListener('click', deleteAll);
 window.addEventListener('resize', () => { if (isVisible('progress')) renderCharts(); });
-
-saveSettings(); // persists migrated settings and the unit picked for older data
+saveSettings();
 applyTheme();
 applyUnit();
 setRowsFrom(null);
 renderGoalInputs();
 applyFolds();
-$('stallThreshold').value = settings.stallThreshold;
-$('soreThreshold').value = settings.soreThreshold;
 renderAll();
 updateExerciseInfo();
 restoreDraft();
-
 /* =====================================================================
-   Service worker (offline + auto-update)
-   ===================================================================== */
+Service worker (offline + auto-update)
+===================================================================== */
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  let refreshing = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (refreshing) return;
-    refreshing = true;
-    window.location.reload();
-  });
-  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
-    .then(reg => reg.update())
-    .catch(console.error);
+let refreshing = false;
+navigator.serviceWorker.addEventListener('controllerchange', () => {
+if (refreshing) return;
+refreshing = true;
+window.location.reload();
+});
+navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+.then(reg => reg.update())
+.catch(console.error);
 }
