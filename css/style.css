@@ -309,7 +309,26 @@ header{align-items:center;margin:8px 2px 18px}header h1{font-size:21px;font-weig
 .metric-input{width:clamp(3ch,6ch,6ch);min-width:0;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:var(--text);font-size:clamp(21px,5.7vw,25px);font-weight:750;letter-spacing:-.045em;font-variant-numeric:tabular-nums;text-align:left}
 .metric-input:focus{outline:none;color:var(--accent)}.metric-unit{font-size:12px;font-weight:650;color:var(--text)}
 .set-reps-col .metric-input{width:3ch}.set-reps-col .metric-unit{font-size:13px}
-.nudge-capsule{position:absolute;left:0;bottom:-37px;z-index:3;display:inline-flex;align-items:center;gap:4px;padding:3px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-pill);box-shadow:0 4px 10px rgba(0,0,0,.28)}
+.nudge-capsule {
+  position: absolute;
+
+  /* Center beneath the weight or reps column */
+  left: 50%;
+  transform: translateX(-50%);
+
+  /* Position capsule across the bottom card border */
+  bottom: -59px;
+
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 4px 10px rgba(0,0,0,.28);
+}
 .setrow.is-working .nudge-capsule{border-color:var(--accent-line)}
 .nudge-btn{display:inline-flex;align-items:center;justify-content:center;min-width:38px;height:27px;padding:0 8px;border:1px solid var(--line);border-radius:var(--radius-pill);background:var(--panel2);color:var(--muted);font-size:11px;font-weight:700;line-height:1;white-space:nowrap}
 .nudge-btn:active{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);transform:scale(.95)}
