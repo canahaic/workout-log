@@ -19,7 +19,7 @@
 <body>
 <main>
   <header>
-    <div><h1>WE GO GYM</h1><p>Lift.</p></div>
+    <div><h1>Workout</h1><p>Track your training</p></div>
     <div class="menu-wrap">
       <button class="menu-btn" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
       <nav class="menu hidden" id="menu">
@@ -43,24 +43,26 @@
         <input id="exerciseName" placeholder="Exercise, e.g. Bench press" aria-label="Exercise" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="exerciseSuggestions">
         <div id="exerciseSuggestions" class="suggestions hidden" role="listbox"></div>
       </div>
-      <div class="ex-meta">
-        <button id="musclesBtn" class="muscles-btn unset" type="button" aria-label="Edit muscles worked"></button>
-        <span id="lastEntry" class="meta"></span>
-        <a id="exrxLink" class="exrx-link hidden" target="_blank" rel="noopener">ExRx ↗</a>
-      </div>
-      <div id="groupCountdown" class="countdown hidden"></div>
+      <details class="exercise-details" id="exerciseDetails">
+        <summary><span>Exercise details &amp; weekly progress</span><span class="details-chevron">⌄</span></summary>
+        <div class="exercise-details-body">
+          <div class="ex-meta">
+            <button id="musclesBtn" class="muscles-btn unset" type="button" aria-label="Edit muscles worked"></button>
+            <span id="lastEntry" class="meta"></span>
+            <a id="exrxLink" class="exrx-link hidden" target="_blank" rel="noopener">ExRx ↗</a>
+          </div>
+          <div class="drawer-estimate" id="liveEstimate">
+            <div class="drawer-stat-row"><span>Estimated 1RM</span><strong id="liveEstimateValue">—</strong></div>
+            <div class="drawer-stat-row"><span id="liveEstimateStatus"></span><span class="meta">Current formula</span></div>
+          </div>
+          <div id="groupCountdown" class="countdown hidden"></div>
+        </div>
+      </details>
       <div id="progressTip" class="tip hidden" aria-live="polite"></div>
       <div id="deloadPrompt" class="notice hidden" aria-live="polite"></div>
-      <div class="estimate" id="liveEstimate">
-        <div>
-          <small>EST. 1 REP MAX</small>
-          <small id="liveEstimateStatus"></small>
-        </div>
-        <strong id="liveEstimateValue">—</strong>
-      </div>
+      <div class="setrow header"><span>WEIGHT</span><span>REPS</span><span></span></div>
 
-      <div class="setrow header"><span>SET</span><span id="weightHeader">LBS</span><span>REPS</span><span></span></div>
-      <div id="sets"></div>
+      <span id="weightHeader" class="visually-hidden">LBS</span><div id="sets"></div>
       <div class="controls-row">
         <button class="discard-btn" id="discardExercise" type="button">× <span>Discard</span></button>
         <label class="doms-card" for="soreCheck"><span>Felt sore / DOMS</span><span class="switch"><input type="checkbox" id="soreCheck"><span></span></span></label>
@@ -86,7 +88,10 @@
   <section data-view="progress" class="hidden">
     <div class="card">
       <h2>1RM progress</h2>
-      <div class="field"><input id="progressFilter" placeholder="Filter exercises..." aria-label="Filter exercises" autocomplete="off"></div>
+      <div class="progress-filters">
+        <div class="field"><input id="progressFilter" placeholder="Search exercise or muscle..." aria-label="Filter exercises by name or muscle" autocomplete="off"></div>
+        <div class="field"><select id="progressMuscleFilter" aria-label="Filter graphs by muscle group"><option value="">All muscle groups</option></select></div>
+      </div>
       <div id="progressSummary" class="meta"></div>
       <div id="chartList"></div>
       <div id="chartLegend" class="note"></div>
@@ -181,11 +186,13 @@
       <button class="secondary danger" id="deleteAll" type="button" style="width:100%">Delete all workout data</button>
     </div>
   </section>
-  <nav class="bottom-nav" aria-label="Main navigation">
-    <button type="button" data-tab="log" class="active"><span class="nav-icon" aria-hidden="true">＋</span><span>Workout</span></button>
-    <button type="button" data-tab="history"><span class="nav-icon" aria-hidden="true">◷</span><span>History</span></button>
-    <button type="button" data-tab="progress"><span class="nav-icon" aria-hidden="true">⌁</span><span>Progress</span></button>
-    <button type="button" data-tab="settings"><span class="nav-icon" aria-hidden="true">⚙</span><span>Settings</span></button>
+  <nav class="bottom-nav-wrap" aria-label="Main navigation">
+    <div class="nav-carousel">
+      <button type="button" data-tab="log" class="nav-pill active">Workout</button>
+      <button type="button" data-tab="history" class="nav-pill">History</button>
+      <button type="button" data-tab="progress" class="nav-pill">Progress</button>
+      <button type="button" data-tab="settings" class="nav-pill">Settings</button>
+    </div>
   </nav>
 </main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
