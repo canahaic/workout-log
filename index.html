@@ -30,6 +30,7 @@
   --accent-line: #315c49;
   --danger: #ff9b9b;
   --glow: rgba(142, 227, 176, .42);
+  --warn: #e6c16a;
   --warn-line: #8a7040;
   --danger-line: #754044;
   --shadow: #0008;
@@ -62,6 +63,7 @@
   --accent-line: #9fd3b4;
   --danger: #c53030;
   --glow: rgba(21, 128, 61, .35);
+  --warn: #a16207;
   --warn-line: #d9b45a;
   --danger-line: #f0b4b4;
   --shadow: #1a223326;
@@ -225,6 +227,24 @@ dialog h2 { margin-bottom: 4px; }
 
 .file-label { display: block; text-align: center; padding: 13px; cursor: pointer; border-radius: 11px; color: var(--text); margin: 12px 0 0; }
 
+/* ---------- Collapsible settings ---------- */
+.fold > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: '›'; color: var(--muted); font-size: 22px; line-height: 1; transition: transform .2s; }
+.fold[open] > summary { margin-bottom: 10px; }
+.fold[open] > summary::after { transform: rotate(90deg); }
+.fold > summary h2 { margin: 0; }
+
+/* ---------- Progress & recovery ---------- */
+.tip { background: var(--panel2); border: 1px solid var(--accent-line); border-radius: 11px; padding: 10px 12px; margin-top: 12px; font-size: 13px; line-height: 1.5; }
+.rec-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.rec-row:first-child { border-top: 0; }
+.rec-row small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.rec-pill { flex: none; font-size: 11px; font-weight: 600; border-radius: 20px; padding: 3px 8px; border: 1px solid var(--line); color: var(--muted); }
+.rec-pill.good { color: var(--accent); border-color: var(--accent-line); }
+.rec-pill.warn { color: var(--warn); border-color: var(--warn-line); }
+.rec-pill.alert { color: var(--danger); border-color: var(--danger-line); }
+
 /* ---------- Toast & celebration ---------- */
 .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 16px); background: var(--panel2); color: var(--text); border: 1px solid var(--line); font-size: 14px; font-weight: 600; padding: 11px 16px; border-radius: 14px; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; z-index: 60; box-shadow: 0 10px 26px var(--shadow); max-width: calc(100% - 32px); text-align: center; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -265,7 +285,7 @@ dialog h2 { margin-bottom: 4px; }
 
   <!-- ===== Log exercise ===== -->
   <section data-view="log">
-    <div class="card">
+    <div class="card" id="logCard">
       <div class="log-head">
         <h2>Log exercise</h2>
         <input id="workoutDate" class="date-chip" type="date" aria-label="Date">
@@ -279,6 +299,7 @@ dialog h2 { margin-bottom: 4px; }
         <span id="lastEntry" class="meta"></span>
       </div>
       <div id="groupCountdown" class="countdown hidden"></div>
+      <div id="progressTip" class="tip hidden" aria-live="polite"></div>
       <div id="deloadPrompt" class="notice hidden" aria-live="polite"></div>
       <div class="estimate" id="liveEstimate">
         <div>
@@ -292,7 +313,7 @@ dialog h2 { margin-bottom: 4px; }
       <div id="sets"></div>
       <div class="actions">
         <button class="secondary" id="addSet" type="button">+ Add set</button>
-        <button class="secondary" id="clearSets" type="button">Clear</button>
+        <button class="secondary" id="discardExercise" type="button">Discard</button>
       </div>
       <div class="check-row">
         <input type="checkbox" id="soreCheck">
@@ -325,29 +346,48 @@ dialog h2 { margin-bottom: 4px; }
 
   <!-- ===== Settings ===== -->
   <section data-view="settings" class="hidden">
-    <div class="card">
-      <h2>This week</h2>
+    <details class="card fold" data-fold="week" open>
+      <summary><h2>This week</h2></summary>
       <p class="meta">Working sets over the last 7 days. Primary muscle = 1 set, secondary = ½ set.</p>
       <div id="goalProgress"></div>
-    </div>
-    <div class="card">
-      <h2>Weekly set goals</h2>
+    </details>
+    <details class="card fold" data-fold="recovery" open>
+      <summary><h2>Progress &amp; recovery</h2></summary>
+      <p class="meta">Tracked per muscle across all of its exercises. One session = one training day.</p>
+      <div id="recoveryList"></div>
+      <div class="settings-row" style="border-top:1px solid var(--line);margin-top:6px">
+        <span>Flag a stall after no progress in</span>
+        <select id="stallThreshold" aria-label="Sessions without progress before flagging a stall">
+          <option value="2">2 sessions</option><option value="3">3 sessions</option><option value="4">4 sessions</option>
+          <option value="5">5 sessions</option><option value="6">6 sessions</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <span>Suggest a deload after soreness in</span>
+        <select id="soreThreshold" aria-label="Sore sessions in a row before suggesting a deload">
+          <option value="2">2 sessions</option><option value="3">3 sessions</option><option value="4">4 sessions</option>
+        </select>
+      </div>
+      <p class="note">A deload is also suggested when a muscle is sore in 3 of its last 4 sessions. Progression isn't suggested while a muscle is sore or its performance just dipped.</p>
+    </details>
+    <details class="card fold" data-fold="goals">
+      <summary><h2>Weekly set goals</h2></summary>
       <p class="meta">Research suggests roughly 10–20 sets per muscle per week. 0 = off.</p>
       <div id="goalInputs" class="goal-grid"></div>
       <div class="goal-actions">
         <button type="button" class="link-btn" id="goalsTen">Set all to 10</button>
         <button type="button" class="link-btn" id="goalsOff" style="color:var(--muted)">Turn all off</button>
       </div>
-    </div>
-    <div class="card">
-      <h2>Exercises</h2>
+    </details>
+    <details class="card fold" data-fold="exercises">
+      <summary><h2>Exercises</h2></summary>
       <p class="meta" style="margin-bottom:10px">Tap an exercise to change the muscles it works.</p>
       <div class="field"><input id="exerciseFilter" placeholder="Search by name or muscle..." aria-label="Find an exercise" autocomplete="off"></div>
       <div id="exerciseList"></div>
       <button type="button" class="secondary" id="addExercise" style="width:100%;margin-top:12px">+ Add exercise</button>
-    </div>
-    <div class="card">
-      <h2>Preferences</h2>
+    </details>
+    <details class="card fold" data-fold="prefs">
+      <summary><h2>Preferences</h2></summary>
       <div class="settings-row">
         <span>Theme</span>
         <select id="themeSetting" aria-label="Theme">
@@ -375,7 +415,7 @@ dialog h2 { margin-bottom: 4px; }
           <option value="lander">Lander</option>
         </select>
       </div>
-    </div>
+    </details>
   </section>
 
   <!-- ===== Backup ===== -->
@@ -665,9 +705,15 @@ function normalizeSettings(v) {
     unit: UNITS.includes(v.unit) ? v.unit : null,
     showEstimate: v.showEstimate !== false,
     theme: v.theme in THEMES ? v.theme : 'default',
+    stallThreshold: clampInt(v.stallThreshold, 2, 6, 3),
+    soreThreshold: clampInt(v.soreThreshold, 2, 4, 2),
     goals,
     exercises,
   };
+}
+function clampInt(v, min, max, fallback) {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 }
 function loadSettings() {
   let s;
@@ -750,6 +796,174 @@ function needsDeload(name) {
 }
 
 /* =====================================================================
+   Muscle progression & recovery
+   ---------------------------------------------------------------------
+   Both trackers work per primary muscle and per session day: every day on
+   which any exercise with that muscle as a primary was logged is one
+   session, however many of those exercises were done that day.
+   ===================================================================== */
+const SESSION_REGRESSION = 0.025; // a 2.5% drop in best estimated 1RM counts as a dip
+
+function primaryOf(name) { const p = profileFor(name); return hasMuscles(p) ? p.primary : []; }
+
+// Sets that show performance: the working sets if any were tagged, otherwise all.
+function judgedSets(w) {
+  const sets = (w.sets || []).filter(s => Number(s.reps) > 0);
+  const working = sets.filter(s => s.working);
+  return working.length ? working : sets;
+}
+
+// One exercise entry vs. the previous regular session of the same exercise.
+// 'improved': heavier or more reps without giving anything back, or a higher
+//             estimated 1RM.
+// 'regressed': no improvement, and a set slipped or the estimate dropped.
+// 'same': neither.
+function compareToPrevious(prev, cur) {
+  const eps = 1e-6;
+  const ps = judgedSets(prev).map(s => ({ weight: convertWeight(Number(s.weight), prev.unit || 'lbs', cur.unit || 'lbs'), reps: Number(s.reps) }));
+  const cs = judgedSets(cur).map(s => ({ weight: Number(s.weight), reps: Number(s.reps) }));
+  if (!ps.length || !cs.length) return 'none';
+  const pBest = bestEstimate(ps), cBest = bestEstimate(cs);
+  let better = false, worse = false;
+  for (let i = 0; i < Math.min(ps.length, cs.length); i++) {
+    const p = ps[i], c = cs[i], sameW = Math.abs(c.weight - p.weight) < eps;
+    if ((c.weight > p.weight + eps && c.reps >= p.reps) || (sameW && c.reps > p.reps)) better = true;
+    if ((c.weight < p.weight - eps && c.reps <= p.reps) || (sameW && c.reps < p.reps)) worse = true;
+  }
+  const estUp = pBest !== null && cBest !== null && cBest > pBest * 1.001;
+  const estDown = pBest !== null && cBest !== null && cBest < pBest * (1 - SESSION_REGRESSION);
+  if (estUp || (better && !worse)) return 'improved';
+  if (estDown || (worse && !better)) return 'regressed';
+  return 'same';
+}
+
+// Shared lookups for one analysis pass.
+function analysisContext() {
+  const ordered = [...workouts].sort((a, b) => -sortNewest(a, b)); // oldest first
+  const byExercise = new Map(), prevOf = new Map();
+  ordered.forEach(w => {
+    if (w.isDeload) return;
+    const key = exKey(w.exercise), list = byExercise.get(key) || [];
+    if (list.length) prevOf.set(w.id, list[list.length - 1]);
+    list.push(w);
+    byExercise.set(key, list);
+  });
+  return { ordered, byExercise, prevOf };
+}
+
+// Session days for one muscle, oldest first.
+function muscleDays(muscle, ctx) {
+  const days = new Map();
+  ctx.ordered.forEach(w => {
+    if (!primaryOf(w.exercise).includes(muscle)) return;
+    if (!days.has(w.date)) days.set(w.date, []);
+    days.get(w.date).push(w);
+  });
+  return [...days].map(([date, items]) => ({ date, items }));
+}
+
+// The progression most likely to set a new best among the muscle's recent
+// exercises: one more rep on the top set, or — once the top set reaches 12
+// reps — one weight step with two fewer reps (double progression).
+function pickProgression(days, ctx) {
+  const keys = new Set();
+  days.slice(-4).forEach(d => d.items.forEach(w => { if (!w.isDeload) keys.add(exKey(w.exercise)); }));
+  let best = null;
+  keys.forEach(key => {
+    const sessions = ctx.byExercise.get(key) || [];
+    const last = sessions[sessions.length - 1];
+    if (!last) return;
+    const u = last.unit || 'lbs';
+    const target = Math.max(...sessions.slice(-4).map(s => convertWeight(bestEstimate(judgedSets(s)), s.unit || 'lbs', u) || 0));
+    const top = judgedSets(last).reduce((a, s) => (estimateOneRm(s.weight, s.reps) || 0) > (estimateOneRm(a.weight, a.reps) || 0) ? s : a);
+    const w = Number(top.weight), r = Number(top.reps);
+    if (!(w > 0) || !(r > 0) || !(target > 0)) return;
+    const step = unitStep(u);
+    const s = r >= 12 ? { kind: 'weight', weight: w + step, reps: Math.max(1, r - 2) } : { kind: 'reps', weight: w, reps: r + 1 };
+    const score = (estimateOneRm(s.weight, s.reps) || 0) / target;
+    if (!best || score > best.score) {
+      const name = findExercise(key)?.name || last.exercise;
+      const shown = v => round1(convertWeight(v, u, unit()));
+      best = {
+        key, name, score, ...s,
+        text: s.kind === 'reps'
+          ? `${name}: aim for ${shown(w)} × ${r + 1} on your top set (one more rep).`
+          : `${name}: go up to ${shown(s.weight)} × ${s.reps} (+${round1(convertWeight(step, u, unit()))} ${unit()}, fewer reps).`,
+      };
+    }
+  });
+  return best;
+}
+
+function analyzeMuscle(muscle, ctx = analysisContext()) {
+  const days = muscleDays(muscle, ctx);
+  if (!days.length) return null;
+
+  // Progress: consecutive most-recent regular sessions with no genuine
+  // improvement in any of the muscle's exercises. Deload days and days with
+  // only first-time exercises are skipped (nothing to compare against).
+  let stalled = 0, latest = null;
+  for (let i = days.length - 1; i >= 0; i--) {
+    const results = days[i].items.filter(w => !w.isDeload)
+      .map(w => ctx.prevOf.has(w.id) ? compareToPrevious(ctx.prevOf.get(w.id), w) : 'none');
+    const status = results.includes('improved') ? 'improved' : results.includes('regressed') ? 'regressed'
+      : results.includes('same') ? 'same' : 'none';
+    if (status === 'none') continue;
+    latest = latest || status;
+    if (status === 'improved') break;
+    stalled++;
+  }
+
+  // Soreness: one observation per session (sore if any of the muscle's
+  // exercises that day was marked sore). A deload session resets it.
+  const sinceDeload = [];
+  for (let i = days.length - 1; i >= 0; i--) {
+    if (days[i].items.some(w => w.isDeload)) break;
+    sinceDeload.push(days[i].items.some(w => w.sore));
+  }
+  let soreStreak = 0;
+  for (const sore of sinceDeload) { if (!sore) break; soreStreak++; }
+  const recent = sinceDeload.slice(0, 4), soreRecent = recent.filter(Boolean).length;
+  const deloadReason = soreStreak >= settings.soreThreshold ? `sore ${soreStreak} sessions in a row`
+    : recent.length >= 4 && soreRecent >= 3 ? `sore in ${soreRecent} of the last ${recent.length} sessions` : '';
+
+  // Don't push progression through fatigue: a needed deload, soreness last
+  // session, or a performance dip last session means hold instead.
+  const fatigue = deloadReason ? 'needs a deload'
+    : sinceDeload[0] ? 'was sore last session'
+    : latest === 'regressed' ? 'dipped last session' : '';
+  const stagnant = stalled >= settings.stallThreshold;
+  const progression = stagnant && !fatigue ? pickProgression(days, ctx) : null;
+
+  return { muscle, label: muscleLabel(muscle), sessions: days.length, lastDate: days[days.length - 1].date,
+    stalled, latest, soreStreak, deloadReason, fatigue, stagnant, progression };
+}
+
+function analyzeAll() {
+  const ctx = analysisContext();
+  return MUSCLE_IDS.map(m => analyzeMuscle(m, ctx)).filter(Boolean);
+}
+
+function recoveryStatus(a) {
+  if (a.deloadReason) return { tone: 'alert', pill: 'Deload', text: `${cap(a.deloadReason)}. Take a deload session.` };
+  if (a.stagnant && a.fatigue) return { tone: 'warn', pill: 'Hold', text: `${plural(a.stalled, 'session')} without progress, but it ${a.fatigue}. Hold weights and recover first.` };
+  if (a.stagnant && a.progression) return { tone: 'warn', pill: 'Stalled', text: `${plural(a.stalled, 'session')} without progress. ${a.progression.text}` };
+  if (a.fatigue) return { tone: 'muted', pill: 'Recovering', text: `It ${a.fatigue}. No need to push this session.` };
+  if (a.latest === 'improved') return { tone: 'good', pill: 'Progressing', text: 'Improved last session.' };
+  if (a.stalled) return { tone: 'muted', pill: 'Watching', text: `${plural(a.stalled, 'session')} without progress (alert at ${settings.stallThreshold}).` };
+  return { tone: 'muted', pill: 'Baseline', text: 'Log another session to compare.' };
+}
+function cap(s) { return s[0].toUpperCase() + s.slice(1); }
+
+function renderRecovery() {
+  const order = { alert: 0, warn: 1, muted: 2, good: 3 };
+  const rows = analyzeAll().map(a => ({ a, s: recoveryStatus(a) }))
+    .sort((x, y) => order[x.s.tone] - order[y.s.tone] || MUSCLE_IDS.indexOf(x.a.muscle) - MUSCLE_IDS.indexOf(y.a.muscle));
+  $('recoveryList').innerHTML = !rows.length ? '<div class="empty">Log a few sessions to see how each muscle is progressing.</div>'
+    : rows.map(({ a, s }) => `<div class="rec-row"><div><strong>${a.label}</strong><small>${escapeHtml(s.text)}</small></div><span class="rec-pill ${s.tone}">${s.pill}</span></div>`).join('');
+}
+
+/* =====================================================================
    Autocomplete
    ===================================================================== */
 function attachSuggestions(input, box, onChoose) {
@@ -808,12 +1022,12 @@ function addSet({ weight = '', reps = '', working = false } = {}) {
   row.innerHTML = `
     <span class="setnum"></span>
     <div class="set-control">
-      <input class="weight-input" type="number" min="0" step="${unitStep()}" inputmode="decimal" placeholder="0" aria-label="Weight" value="${weight}">
+      <input class="weight-input" type="number" min="0" step="${unitStep()}" inputmode="decimal" placeholder="0" aria-label="Weight" value="${escapeHtml(weight)}">
       <button class="step-btn" type="button" data-step="weight" data-dir="-1" aria-label="Decrease weight">−</button>
       <button class="step-btn" type="button" data-step="weight" data-dir="1" aria-label="Increase weight">+</button>
     </div>
     <div class="set-control">
-      <input class="reps-input" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Reps" value="${reps}">
+      <input class="reps-input" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Reps" value="${escapeHtml(reps)}">
       <button class="step-btn" type="button" data-step="reps" data-dir="-1" aria-label="Decrease reps">−</button>
       <button class="step-btn" type="button" data-step="reps" data-dir="1" aria-label="Increase reps">+</button>
     </div>
@@ -939,21 +1153,44 @@ function updateExerciseInfo() {
     : `Last · ${shortDate(last.date)} · ${last.sets.map(s => `${s.weight}×${s.reps}`).join(', ')} ${last.unit || 'lbs'}`;
   updateMusclesBtn();
 
-  const prompt = $('deloadPrompt');
-  if (name && !isDeload && needsDeload(name)) {
-    prompt.innerHTML = `<strong>Sore two sessions in a row.</strong> <span class="meta">Consider a deload today.</span>
+  updateGuidance(name);
+  refreshSets();
+}
+
+// Deload prompt and progression tip for the exercise being logged, based on
+// how each of its primary muscles is doing across all of their exercises.
+let deloadDismissed = '';
+function updateGuidance(name) {
+  const prompt = $('deloadPrompt'), tip = $('progressTip');
+  const muscles = name ? primaryOf(name) : [];
+  const ctx = analysisContext();
+  const analyses = muscles.map(m => analyzeMuscle(m, ctx)).filter(Boolean);
+
+  // Muscles with no assignment fall back to this exercise's own soreness.
+  const needDeload = analyses.filter(a => a.deloadReason).map(a => `${a.label}: ${a.deloadReason}`);
+  if (!muscles.length && name && needsDeload(name)) needDeload.push('sore two sessions in a row');
+  if (name && !isDeload && needDeload.length && deloadDismissed !== exKey(name)) {
+    prompt.innerHTML = `<strong>${escapeHtml(needDeload.join(' · '))}.</strong> <span class="meta">Consider a deload today.</span>
       <div class="actions" style="margin-top:10px">
         <button type="button" class="primary" id="startDeload">Start deload</button>
         <button type="button" class="secondary" id="skipDeload">Not now</button>
       </div>`;
     prompt.classList.remove('hidden');
     $('startDeload').onclick = applyDeload;
-    $('skipDeload').onclick = () => prompt.classList.add('hidden');
+    $('skipDeload').onclick = () => { deloadDismissed = exKey(name); prompt.classList.add('hidden'); };
   } else {
     prompt.classList.add('hidden');
     prompt.textContent = '';
   }
-  refreshSets();
+
+  const tips = isDeload ? [] : analyses.filter(a => a.stagnant && !a.deloadReason).map(a => {
+    if (a.fatigue) return `<strong>${a.label}</strong> has stalled for ${plural(a.stalled, 'session')}, but it ${a.fatigue}. Hold your weights today.`;
+    if (!a.progression) return '';
+    const here = a.progression.key === exKey(name);
+    return `<strong>${a.label}</strong>: ${plural(a.stalled, 'session')} without progress. ${here ? 'Try this today: ' : 'Best bet: '}${escapeHtml(a.progression.text)}`;
+  }).filter(Boolean);
+  tip.innerHTML = tips.join('<br>');
+  tip.classList.toggle('hidden', !tips.length);
 }
 
 function loadExercise(name, force = false) {
@@ -961,6 +1198,7 @@ function loadExercise(name, force = false) {
   if (!name || (!force && exKey(name) === exKey(currentExercise))) return;
   currentExercise = name;
   isDeload = false;
+  deloadDismissed = '';
   $('soreCheck').checked = false;
   const last = latestRegular(name);
   setRowsFrom(last && setsInUnit(last));
@@ -990,16 +1228,70 @@ function applyDeload() {
   toast('Deload: weights halved');
 }
 
+/* ---------- Draft persistence ----------
+   The form is saved to localStorage on every change and restored on load.
+   The draft's id becomes the saved entry's id, so a draft that was already
+   saved (e.g. the page closed mid-save) is recognised and never saved twice. */
+const DRAFT_KEY = 'simpleWorkoutLog_draft_v1';
+let draftId = newId();
+
+function formIsEmpty() {
+  return !$('exerciseName').value.trim() && !$('soreCheck').checked &&
+    setRows().every(r => { const p = rowParts(r); return !p.weight.value && !p.reps.value; });
+}
+function saveDraft() {
+  try {
+    if (formIsEmpty()) { localStorage.removeItem(DRAFT_KEY); return; }
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      id: draftId, savedAt: new Date().toISOString(),
+      date: $('workoutDate').value, exercise: $('exerciseName').value, unit: unit(),
+      isDeload, sore: $('soreCheck').checked,
+      sets: setRows().map(r => { const p = rowParts(r); return { weight: p.weight.value, reps: p.reps.value, working: isWorking(r) }; }),
+    }));
+  } catch { /* storage full or unavailable: nothing else to do */ }
+}
+function clearDraft() {
+  localStorage.removeItem(DRAFT_KEY);
+  draftId = newId();
+}
+function restoreDraft() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch { /* corrupt draft */ }
+  if (!d || typeof d !== 'object') return;
+  if (d.id && workouts.some(w => w.id === d.id)) { clearDraft(); return; } // already saved
+  draftId = d.id || newId();
+  $('exerciseName').value = String(d.exercise || '');
+  currentExercise = $('exerciseName').value.trim();
+  isDeload = !!d.isDeload;
+  $('soreCheck').checked = !!d.sore;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) $('workoutDate').value = d.date;
+  const sets = Array.isArray(d.sets) ? d.sets : [];
+  $('sets').innerHTML = '';
+  if (sets.length) sets.forEach(s => addSet({ weight: s.weight ?? '', reps: s.reps ?? '', working: !!s.working }));
+  else setRowsFrom(null);
+  updateExerciseInfo();
+  if (!formIsEmpty()) toast('Unfinished exercise restored');
+}
+function discardExercise() {
+  if (!formIsEmpty() && !confirm('Discard this exercise? The sets you entered will be cleared.')) return;
+  resetLogForm();
+  clearDraft();
+}
+
 function resetLogForm() {
   $('exerciseName').value = '';
   $('soreCheck').checked = false;
   currentExercise = '';
   isDeload = false;
+  deloadDismissed = '';
   setRowsFrom(null);
   updateExerciseInfo();
 }
 
+let lastSaveAt = 0;
 function saveExercise() {
+  // A second tap right after saving lands on the now-empty form: ignore it.
+  if (Date.now() - lastSaveAt < 1500 && formIsEmpty()) return;
   const typed = $('exerciseName').value.trim();
   const date = $('workoutDate').value;
   const sets = currentSets();
@@ -1011,11 +1303,17 @@ function saveExercise() {
   const exercise = known ? known.name : typed;
 
   const before = weeklyVolume().counts;
-  workouts.push({
-    id: newId(), date, exercise, unit: unit(), sets,
-    sore: $('soreCheck').checked, isDeload, createdAt: new Date().toISOString(),
-  });
-  saveWorkouts();
+  // The draft id makes saving idempotent: a double tap or a restored draft
+  // that was already saved can't create a duplicate entry.
+  if (!workouts.some(w => w.id === draftId)) {
+    workouts.push({
+      id: draftId, date, exercise, unit: unit(), sets,
+      sore: $('soreCheck').checked, isDeload, createdAt: new Date().toISOString(),
+    });
+    saveWorkouts();
+  }
+  clearDraft();
+  lastSaveAt = Date.now();
   const after = weeklyVolume().counts;
   const justMet = MUSCLES.filter(([m]) => settings.goals[m] && before[m] < settings.goals[m] && after[m] >= settings.goals[m]).map(([, l]) => l);
 
@@ -1403,7 +1701,7 @@ function show(view) {
   setMenu(false);
   window.scrollTo({ top: 0 });
   if (view === 'progress') renderCharts();
-  if (view === 'settings') { renderGoals(); renderExerciseList(); }
+  if (view === 'settings') { renderGoals(); renderExerciseList(); renderRecovery(); }
 }
 
 function renderAll() {
@@ -1411,6 +1709,7 @@ function renderAll() {
   renderHistory();
   renderGoals();
   renderExerciseList();
+  renderRecovery();
   updateCountdown();
   if (isVisible('progress')) renderCharts();
 }
@@ -1448,7 +1747,12 @@ $('addSet').addEventListener('click', () => {
   const prev = setRows().at(-1);
   addSet({ working: !!prev && isWorking(prev) });
 });
-$('clearSets').addEventListener('click', () => { $('sets').innerHTML = ''; addSet(); });
+$('discardExercise').addEventListener('click', discardExercise);
+// Save the draft after anything in the log form changes (handlers on the
+// inputs and buttons themselves run first, then the event reaches the card).
+['input', 'change', 'click'].forEach(type => $('logCard').addEventListener(type, saveDraft));
+window.addEventListener('pagehide', saveDraft);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveDraft(); });
 $('saveExercise').addEventListener('click', saveExercise);
 
 $('historyFilter').addEventListener('input', renderHistory);
@@ -1461,6 +1765,29 @@ $('addExercise').addEventListener('click', () => openEditor($('exerciseFilter').
 $('dialogSave').addEventListener('click', saveEditor);
 $('dialogCancel').addEventListener('click', () => $('exerciseDialog').close());
 $('dialogReset').addEventListener('click', resetEditor);
+
+[['stallThreshold', 'stallThreshold'], ['soreThreshold', 'soreThreshold']].forEach(([id, keyName]) =>
+  $(id).addEventListener('change', e => {
+    settings[keyName] = Number(e.target.value);
+    saveSettings();
+    renderRecovery();
+    updateGuidance($('exerciseName').value.trim());
+  }));
+
+// Collapsible settings sections remember whether they're open.
+const UI_KEY = 'simpleWorkoutLog_ui_v1';
+function applyFolds() {
+  let open = {};
+  try { open = JSON.parse(localStorage.getItem(UI_KEY) || '{}').folds || {}; } catch { /* default state */ }
+  document.querySelectorAll('details.fold').forEach(d => {
+    if (d.dataset.fold in open) d.open = !!open[d.dataset.fold];
+    d.addEventListener('toggle', () => {
+      const folds = {};
+      document.querySelectorAll('details.fold').forEach(x => { folds[x.dataset.fold] = x.open; });
+      localStorage.setItem(UI_KEY, JSON.stringify({ folds }));
+    });
+  });
+}
 
 $('themeSetting').addEventListener('change', e => {
   settings.theme = e.target.value;
@@ -1497,8 +1824,12 @@ applyTheme();
 applyUnit();
 setRowsFrom(null);
 renderGoalInputs();
+applyFolds();
+$('stallThreshold').value = settings.stallThreshold;
+$('soreThreshold').value = settings.soreThreshold;
 renderAll();
 updateExerciseInfo();
+restoreDraft();
 
 /* =====================================================================
    Service worker (offline + auto-update)

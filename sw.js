@@ -1,6 +1,6 @@
 
 // Change this version whenever you publish an app update.
-const CACHE_NAME = 'workout-log-v7';
+const CACHE_NAME = 'workout-log-v8';
 const APP_FILES = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', event => {
