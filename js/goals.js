@@ -6,7 +6,6 @@ function addVolume(counts, profile, workingSets) {
   profile.primary.forEach(m => { counts[m] += workingSets; });
   profile.secondary.forEach(m => { counts[m] += workingSets * SECONDARY_WEIGHT; });
 }
-
 function weeklyVolume() {
   const start = new Date();
   start.setDate(start.getDate() - 6);
@@ -23,80 +22,53 @@ function weeklyVolume() {
   return { counts, unassigned, from, to };
 }
 
-// Live muscle goal countdown inside the collapsible guidance drawer
+// Countdown under the exercise for each of its muscles that has a goal. It
+// includes the working sets tagged in the form right now, so it ticks live.
 function updateCountdown() {
   const el = $('groupCountdown');
-  if (!el) return;
-  const input = $('exerciseInput');
-  const p = profileFor(input ? input.value : '');
+  const p = profileFor($('exerciseName').value);
   const tracked = hasMuscles(p) ? [...p.primary, ...p.secondary].filter(m => settings.goals[m] > 0) : [];
-  if (!tracked.length) {
-    el.hidden = true;
-    el.innerHTML = '';
-    return;
-  }
+  if (!tracked.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
 
   const { counts, from, to } = weeklyVolume();
-  const dateEl = $('workoutDate');
-  const date = dateEl ? dateEl.value : localDateStr(new Date());
+  const date = $('workoutDate').value;
   if (date >= from && date <= to) addVolume(counts, p, setRows().filter(isWorking).length);
-  el.hidden = false;
+  el.classList.remove('hidden');
   el.innerHTML = tracked.map(m => {
     const goal = settings.goals[m], done = counts[m], left = goal - done;
-    const pct = Math.min(100, (done / goal) * 100);
     return `<div class="cd-row${left <= 0 ? ' met' : ''}">
-      <div class="cd-head">
-        <span>${muscleLabel(m)} <strong>${fmtSets(done)}/${goal}</strong></span>
-        <span class="muted-text">${left > 0 ? `${fmtSets(left)} left` : 'Met ✓'}</span>
-      </div>
-      <div class="bar"><span style="width:${pct}%"></span></div>
+      <span>${muscleLabel(m)} <span class="cd-done">${fmtSets(done)} / ${goal}</span></span>
+      <span>${left > 0 ? `${fmtSets(left)} left` : 'Met ✓'}</span>
+      <div class="bar"><span style="width:${Math.min(100, done / goal * 100)}%"></span></div>
     </div>`;
   }).join('');
 }
 
 function renderGoals() {
-  const listEl = $('goalsList');
-  if (!listEl) return;
   const { counts, unassigned } = weeklyVolume();
   const active = MUSCLES.filter(([id]) => settings.goals[id] > 0);
-  let html = !active.length
-    ? '<div class="muted-text">No weekly set goals active.</div>'
+  let html = !active.length ? '<div class="empty">Set a goal below to track it here.</div>'
     : active.map(([id, label]) => {
-        const done = counts[id], goal = settings.goals[id], met = done >= goal;
-        const pct = Math.min(100, (done / goal) * 100);
-        return `<div class="goal-row" style="flex-direction:column;align-items:stretch;gap:6px">
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <strong>${label}</strong>
-            <span class="${met ? 'done' : 'muted-text'}">${fmtSets(done)} / ${goal}${met ? ' ✓' : ''}</span>
-          </div>
-          <div class="bar" role="progressbar" aria-label="${label} working sets" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${round1(done)}">
-            <span style="width:${pct}%"></span>
-          </div>
-        </div>`;
-      }).join('');
-  if (unassigned) {
-    html += `<p class="muted-text" style="margin:4px 0 0">${plural(unassigned, 'working set')} from exercises without muscles set ${unassigned === 1 ? "isn't" : "aren't"} counted.</p>`;
-  }
-  listEl.innerHTML = html;
+      const done = counts[id], goal = settings.goals[id], met = done >= goal;
+      return `<div class="goal-row">
+        <div class="goal-head"><strong>${label}</strong><span class="${met ? 'done' : ''}">${fmtSets(done)} / ${goal}${met ? ' ✓' : ''}</span></div>
+        <div class="bar" role="progressbar" aria-label="${label} working sets" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${round1(done)}"><span style="width:${Math.min(100, done / goal * 100)}%"></span></div>
+      </div>`;
+    }).join('');
+  if (unassigned) html += `<p class="note">${plural(unassigned, 'working set')} from exercises without muscles set ${unassigned === 1 ? "isn't" : "aren't"} counted.</p>`;
+  $('goalProgress').innerHTML = html;
 }
 
 function renderGoalInputs() {
-  const container = $('goalInputs');
-  if (!container) return;
-  container.innerHTML = MUSCLES.map(([id, label]) =>
-    `<label class="setting-row" for="goal-${id}">
-      <span>${label}</span>
-      <input id="goal-${id}" data-goal="${id}" type="number" min="0" step="1" inputmode="numeric" value="${settings.goals[id]}">
-    </label>`
-  ).join('');
-  container.querySelectorAll('input').forEach(input => input.addEventListener('input', () => {
+  $('goalInputs').innerHTML = MUSCLES.map(([id, label]) =>
+    `<div class="field"><label for="goal-${id}">${label}</label><input id="goal-${id}" data-goal="${id}" type="number" min="0" step="1" inputmode="numeric" value="${settings.goals[id]}"></div>`).join('');
+  $('goalInputs').querySelectorAll('input').forEach(input => input.addEventListener('input', () => {
     settings.goals[input.dataset.goal] = Math.max(0, Math.floor(Number(input.value) || 0));
     saveSettings();
     renderGoals();
     updateCountdown();
   }));
 }
-
 function setAllGoals(n) {
   MUSCLE_IDS.forEach(m => { settings.goals[m] = n; });
   saveSettings();
@@ -108,18 +80,14 @@ function setAllGoals(n) {
 /* =====================================================================
    Settings: exercise list
    ===================================================================== */
+// Two alphabetical lists: your own exercises (custom, or logged under a name
+// the library doesn't know) and the full built-in library. Both are searchable
+// by exercise name or by muscle.
 function renderExerciseList() {
-  const listEl = $('customExercisesList');
-  if (!listEl) return;
-  const filterEl = $('exerciseFilter');
-  const q = exKey(filterEl ? filterEl.value : '');
+  const q = exKey($('exerciseFilter').value);
   const custom = new Map();
-  exerciseIndex().forEach(e => {
-    if (!libraryDefault(e.key) || exKey(libraryDefault(e.key).name) !== e.key) custom.set(e.key, e.name);
-  });
-  Object.entries(settings.exercises).forEach(([k, p]) => {
-    if (!libraryDefault(k) && !custom.has(k)) custom.set(k, p.name || k);
-  });
+  exerciseIndex().forEach(e => { if (!libraryDefault(e.key) || exKey(libraryDefault(e.key).name) !== e.key) custom.set(e.key, e.name); });
+  Object.entries(settings.exercises).forEach(([k, p]) => { if (!libraryDefault(k) && !custom.has(k)) custom.set(k, p.name || k); });
   const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' });
   const customNames = [...custom.values()].filter(n => matchesSearch(n, q)).sort(byName);
   const libraryAll = LIBRARY.map(([names]) => names[0]);
@@ -130,33 +98,17 @@ function renderExerciseList() {
     const p = profileFor(name), lib = libraryDefault(name), own = settings.exercises[exKey(name)];
     const tag = own ? (lib ? 'edited' : 'custom') : (lib && exKey(lib.name) !== exKey(name) ? 'alias' : '');
     const n = loggedCount(exKey(name));
-    return `<div class="custom-ex-row">
-      <button type="button" class="ex-main" data-name="${escapeHtml(name)}" style="text-align:left;flex:1">
-        <div style="font-weight:600">${escapeHtml(name)}${tag ? ` <span class="badge">${tag}</span>` : ''}</div>
-        <div class="muted-text">${hasMuscles(p) ? escapeHtml(muscleSummary(p)) : 'No muscles set'}${n ? ` · ${n} logged` : ''}</div>
-      </button>
-      ${exrxLink(name, '↗', 'mini-btn')}
+    return `<div class="ex-row">
+      <button type="button" class="ex-main" data-name="${escapeHtml(name)}">${escapeHtml(name)}${tag ? `<span class="tag">${tag}</span>` : ''}
+        <small>${hasMuscles(p) ? escapeHtml(muscleSummary(p)) : 'No muscles set · tap to choose'}${n ? ` · ${n} logged` : ''}</small></button>
+      ${exrxLink(name, '↗', 'ex-link')}
     </div>`;
   };
+  const section = (title, names) => names.length ? `<div class="ex-section"><div class="ex-title">${title}</div>${names.map(row).join('')}</div>` : '';
 
-  const section = (title, names) => names.length
-    ? `<div style="display:flex;flex-direction:column;gap:6px"><div class="muted-text" style="font-weight:600;margin-top:4px">${title}</div>${names.map(row).join('')}</div>`
-    : '';
-
-  listEl.innerHTML =
-    (section('Your exercises', customNames) + section(`Library (${libraryNames.length})`, libraryNames) ||
-      '<div class="muted-text">No exercises match.</div>') +
-    (hidden.length && !q
-      ? `<p class="muted-text">${plural(hidden.length, 'library exercise')} hidden. <button type="button" class="mini-btn" id="restoreHidden">Restore</button></p>`
-      : '');
-
-  listEl.querySelectorAll('.ex-main').forEach(b => b.addEventListener('click', () => openEditor(b.dataset.name)));
-  const restoreBtn = $('restoreHidden');
-  if (restoreBtn) {
-    restoreBtn.addEventListener('click', () => {
-      settings.hidden = [];
-      saveSettings();
-      renderExerciseList();
-    });
-  }
+  $('exerciseList').innerHTML = (section('Your exercises', customNames) + section(`Library · ${libraryNames.length}`, libraryNames) ||
+    '<div class="empty">No exercises match.</div>') +
+    (hidden.length && !q ? `<p class="note">${plural(hidden.length, 'library exercise')} hidden. <button type="button" class="link-btn" id="restoreHidden">Restore</button></p>` : '');
+  $('exerciseList').querySelectorAll('.ex-main').forEach(b => b.addEventListener('click', () => openEditor(b.dataset.name)));
+  $('restoreHidden')?.addEventListener('click', () => { settings.hidden = []; saveSettings(); renderExerciseList(); });
 }
