@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101827">
 <script>
+  // Apply the saved theme before first paint so there's no flash.
   try {
     const t = JSON.parse(localStorage.getItem('simpleWorkoutLog_settings_v1') || '{}').theme;
     if (t === 'amoled' || t === 'light') document.documentElement.dataset.theme = t;
@@ -12,234 +13,232 @@
 </script>
 <meta name="description" content="A simple private workout tracker.">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="css/style.css">
 <title>Workout Log</title>
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-
-<div class="app-shell">
-  <header class="topbar">
-    <div class="topbar-title">
-      <h1 id="pageTitle">Log</h1>
-      <span id="headerBadge" class="badge"></span>
-    </div>
-    <div class="topbar-actions">
-      <input id="workoutDate" type="date" class="date-pill" aria-label="Workout Date">
-      <button id="themeBtn" type="button" class="icon-btn" aria-label="Toggle theme" title="Theme">◐</button>
+<main>
+  <header>
+    <div><h1>WE GO GYM</h1><p>Lift.</p></div>
+    <div class="menu-wrap">
+      <button class="menu-btn" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
+      <nav class="menu hidden" id="menu">
+        <button type="button" data-tab="log" class="active">Log exercise</button>
+        <button type="button" data-tab="history">History</button>
+        <button type="button" data-tab="progress">1RM progress</button>
+        <button type="button" data-tab="settings">Settings</button>
+        <button type="button" data-tab="backup">Backup</button>
+      </nav>
     </div>
   </header>
 
-  <main class="main-scroll">
-    <!-- VIEW 1: LOG -->
-    <section id="view-log" class="view active" aria-label="Log Workout">
-      <div class="card entry-card">
-        <div class="exercise-picker-row">
-          <div class="input-wrap">
-            <input id="exerciseInput" type="text" placeholder="Exercise name..." autocomplete="off" list="exerciseSuggestions">
-            <datalist id="exerciseSuggestions"></datalist>
-            <button id="clearExerciseBtn" type="button" class="clear-x" aria-label="Clear exercise" hidden>×</button>
-          </div>
-          <button id="browseExercisesBtn" type="button" class="btn-secondary">List</button>
+  <!-- ===== Log exercise ===== -->
+  <section data-view="log">
+    <div class="card" id="logCard">
+      <div class="log-head">
+        <h2>Log exercise</h2>
+        <input id="workoutDate" class="date-chip" type="date" aria-label="Date">
+      </div>
+      <div class="suggest-wrap">
+        <input id="exerciseName" placeholder="Exercise, e.g. Bench press" aria-label="Exercise" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="exerciseSuggestions">
+        <div id="exerciseSuggestions" class="suggestions hidden" role="listbox"></div>
+      </div>
+      <div class="ex-meta">
+        <button id="musclesBtn" class="muscles-btn unset" type="button" aria-label="Edit muscles worked"></button>
+        <span id="lastEntry" class="meta"></span>
+        <a id="exrxLink" class="exrx-link hidden" target="_blank" rel="noopener">ExRx ↗</a>
+      </div>
+      <div id="groupCountdown" class="countdown hidden"></div>
+      <div id="progressTip" class="tip hidden" aria-live="polite"></div>
+      <div id="deloadPrompt" class="notice hidden" aria-live="polite"></div>
+      <div class="estimate" id="liveEstimate">
+        <div>
+          <small>EST. 1 REP MAX</small>
+          <small id="liveEstimateStatus"></small>
         </div>
-
-        <details id="exerciseMetaDetails" class="collapsible">
-          <summary class="collapsible-summary">
-            <span id="guidanceSummaryText">Guidance &amp; Target</span>
-            <span class="chevron">▾</span>
-          </summary>
-          <div class="collapsible-body">
-            <div id="guidanceBox" class="guidance-box">Select or type an exercise to view previous sets and targets.</div>
-            <div class="meta-grid">
-              <label class="field-stack">
-                <span>Muscle Group</span>
-                <select id="muscleSelect"></select>
-              </label>
-              <label class="field-stack">
-                <span>Equipment / Type</span>
-                <select id="typeSelect">
-                  <option value="barbell">Barbell</option>
-                  <option value="dumbbell">Dumbbell</option>
-                  <option value="machine">Machine / Cable</option>
-                  <option value="bodyweight">Bodyweight</option>
-                  <option value="cardio">Cardio / Timed</option>
-                </select>
-              </label>
-            </div>
-            <label class="field-stack">
-              <span>Notes</span>
-              <input id="exerciseNotes" type="text" placeholder="Cue, seat setting, tempo...">
-            </label>
-          </div>
-        </details>
-
-        <div id="setsContainer" class="sets-list"></div>
-
-        <div class="set-actions-row">
-          <button id="addSetBtn" type="button" class="btn-secondary">+ Add Set</button>
-          <button id="copyLastSetBtn" type="button" class="btn-ghost">Duplicate Last</button>
-        </div>
+        <strong id="liveEstimateValue">—</strong>
       </div>
 
-      <div class="section-header">
-        <h2>Today's Entries</h2>
-        <span id="todayVolumeLabel" class="muted-text"></span>
+      <div class="setrow header"><span>SET</span><span id="weightHeader">LBS</span><span>REPS</span><span></span></div>
+      <div id="sets"></div>
+      <div class="actions">
+        <button class="secondary" id="addSet" type="button">+ Add set</button>
+        <button class="secondary" id="discardExercise" type="button">Discard</button>
       </div>
-      <div id="todayEntriesList" class="entries-list"></div>
-    </section>
-
-    <!-- VIEW 2: HISTORY -->
-    <section id="view-history" class="view" aria-label="Workout History" hidden>
-      <div class="filter-bar">
-        <input id="historySearchInput" type="search" placeholder="Filter by exercise or muscle...">
+      <div class="check-row">
+        <input type="checkbox" id="soreCheck">
+        <label for="soreCheck">Felt sore (DOMS)</label>
       </div>
-      <div id="historyDaysList" class="history-list"></div>
-    </section>
+      <button class="primary" id="saveExercise" type="button">Save exercise</button>
+    </div>
+    <div class="card"><h2>Recent</h2><div id="recentList"></div></div>
+  </section>
 
-    <!-- VIEW 3: PROGRESS -->
-    <section id="view-progress" class="view" aria-label="Progress & Volume" hidden>
-      <div class="card">
-        <div class="field-stack">
-          <span>Exercise Progress (Est. 1RM &amp; Top Set)</span>
-          <select id="chartExerciseSelect"></select>
-        </div>
-        <div class="chart-wrap">
-          <canvas id="progressCanvas" height="200"></canvas>
-        </div>
-        <div id="chartStatsRow" class="stats-strip"></div>
+  <!-- ===== History ===== -->
+  <section data-view="history" class="hidden">
+    <div class="card">
+      <h2>History</h2>
+      <div class="field"><input id="historyFilter" placeholder="Filter by exercise..." aria-label="Filter by exercise"></div>
+      <div id="historyList"></div>
+    </div>
+  </section>
+
+  <!-- ===== 1RM progress ===== -->
+  <section data-view="progress" class="hidden">
+    <div class="card">
+      <h2>1RM progress</h2>
+      <div class="field"><input id="progressFilter" placeholder="Filter exercises..." aria-label="Filter exercises" autocomplete="off"></div>
+      <div id="progressSummary" class="meta"></div>
+      <div id="chartList"></div>
+      <div id="chartLegend" class="note"></div>
+    </div>
+  </section>
+
+  <!-- ===== Settings ===== -->
+  <section data-view="settings" class="hidden">
+    <details class="card fold" data-fold="week" open>
+      <summary><h2>This week</h2></summary>
+      <p class="meta">Working sets over the last 7 days. Primary muscle = 1 set, secondary = ½ set.</p>
+      <div id="goalProgress"></div>
+    </details>
+    <details class="card fold" data-fold="recovery" open>
+      <summary><h2>Progress &amp; recovery</h2></summary>
+      <p class="meta">Tracked per muscle across all of its exercises. One session = one training day.</p>
+      <div id="recoveryList"></div>
+      <div class="settings-row" style="border-top:1px solid var(--line);margin-top:6px">
+        <span>Flag a stall after no progress in</span>
+        <select id="stallThreshold" aria-label="Sessions without progress before flagging a stall">
+          <option value="2">2 sessions</option><option value="3">3 sessions</option><option value="4">4 sessions</option>
+          <option value="5">5 sessions</option><option value="6">6 sessions</option>
+        </select>
       </div>
-
-      <details class="collapsible card">
-        <summary class="collapsible-summary">
-          <span>Weekly Volume &amp; Deload Status</span>
-          <span class="chevron">▾</span>
-        </summary>
-        <div class="collapsible-body">
-          <div id="deloadStatusBox" class="guidance-box"></div>
-          <div id="weeklyVolumeList" class="volume-list"></div>
-        </div>
-      </details>
-
-      <details class="collapsible card">
-        <summary class="collapsible-summary">
-          <span>Goals &amp; Targets</span>
-          <span class="chevron">▾</span>
-        </summary>
-        <div class="collapsible-body">
-          <div id="goalsList" class="goals-list"></div>
-          <div class="goal-add-row">
-            <select id="goalExerciseSelect"></select>
-            <input id="goalWeightInput" type="number" inputmode="decimal" placeholder="Weight">
-            <input id="goalRepsInput" type="number" inputmode="numeric" placeholder="Reps">
-            <button id="addGoalBtn" type="button" class="btn-secondary">Set</button>
-          </div>
-        </div>
-      </details>
-    </section>
-
-    <!-- VIEW 4: SETTINGS & BACKUP -->
-    <section id="view-settings" class="view" aria-label="Settings and Backup" hidden>
-      <div class="card settings-group">
-        <h3>Preferences</h3>
-        <label class="setting-row">
-          <span>Units</span>
-          <select id="unitSelect">
-            <option value="lb">lb</option>
-            <option value="kg">kg</option>
-          </select>
-        </label>
-        <label class="setting-row">
-          <span>Theme</span>
-          <select id="themeSelect">
-            <option value="dark">Dark Slate</option>
-            <option value="amoled">AMOLED Black</option>
-            <option value="light">Light</option>
-          </select>
-        </label>
-        <label class="setting-row">
-          <span>Default Weight Step</span>
-          <input id="weightStepInput" type="number" inputmode="decimal" step="0.5" value="5">
-        </label>
-        <label class="setting-row">
-          <span>Rest Timer (sec)</span>
-          <input id="restTimerDurationInput" type="number" inputmode="numeric" step="15" value="90">
-        </label>
+      <div class="settings-row">
+        <span>Suggest a deload after soreness in</span>
+        <select id="soreThreshold" aria-label="Sore sessions in a row before suggesting a deload">
+          <option value="2">2 sessions</option><option value="3">3 sessions</option><option value="4">4 sessions</option>
+        </select>
       </div>
-
-      <div class="card settings-group">
-        <h3>Data &amp; Backup</h3>
-        <div class="btn-stack">
-          <button id="exportJsonBtn" type="button" class="btn-secondary">Export JSON Backup</button>
-          <button id="exportCsvBtn" type="button" class="btn-secondary">Export CSV</button>
-          <label class="btn-secondary file-btn">
-            Import JSON Backup
-            <input id="importJsonInput" type="file" accept=".json,application/json" hidden>
-          </label>
-        </div>
+      <p class="note">A deload is also suggested when a muscle is sore in 3 of its last 4 sessions. Progression isn't suggested while a muscle is sore or its performance just dipped.</p>
+    </details>
+    <details class="card fold" data-fold="goals">
+      <summary><h2>Weekly set goals</h2></summary>
+      <p class="meta">Research suggests roughly 10–20 sets per muscle per week. 0 = off.</p>
+      <div id="goalInputs" class="goal-grid"></div>
+      <div class="goal-actions">
+        <button type="button" class="link-btn" id="goalsTen">Set all to 10</button>
+        <button type="button" class="link-btn" id="goalsOff" style="color:var(--muted)">Turn all off</button>
       </div>
+    </details>
+    <details class="card fold" data-fold="exercises">
+      <summary><h2>Exercises</h2></summary>
+      <p class="meta" style="margin-bottom:10px">Tap an exercise to change the muscles it works.</p>
+      <div class="field"><input id="exerciseFilter" placeholder="Search by name or muscle..." aria-label="Find an exercise" autocomplete="off"></div>
+      <div id="exerciseList"></div>
+      <button type="button" class="secondary" id="addExercise" style="width:100%;margin-top:12px">+ Add exercise</button>
+    </details>
+    <details class="card fold" data-fold="prefs">
+      <summary><h2>Preferences</h2></summary>
+      <div class="settings-row">
+        <span>Theme</span>
+        <select id="themeSetting" aria-label="Theme">
+          <option value="default">Default</option>
+          <option value="amoled">Black (AMOLED)</option>
+          <option value="light">Light</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <span>Weight unit</span>
+        <select id="unitSetting" aria-label="Weight unit">
+          <option value="lbs">Pounds (lbs)</option>
+          <option value="kg">Kilograms (kg)</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <span>Show 1RM estimate while logging</span>
+        <label class="switch"><input type="checkbox" id="showEstimate" aria-label="Show 1RM estimate while logging"><span></span></label>
+      </div>
+      <div class="settings-row">
+        <span>1RM formula</span>
+        <select id="oneRmFormula" aria-label="One rep max formula">
+          <option value="epley">Epley</option>
+          <option value="brzycki">Brzycki</option>
+          <option value="lander">Lander</option>
+        </select>
+      </div>
+    </details>
+  </section>
 
-      <details class="collapsible card">
-        <summary class="collapsible-summary">
-          <span>Manage Custom Exercises</span>
-          <span class="chevron">▾</span>
-        </summary>
-        <div class="collapsible-body">
-          <div id="customExercisesList" class="custom-ex-list"></div>
-        </div>
-      </details>
-    </section>
-  </main>
-
-  <!-- STICKY SAVE BAR (LOG VIEW ONLY) -->
-  <div id="stickySaveBar" class="sticky-save-bar">
-    <button id="restTimerPill" type="button" class="timer-pill" aria-label="Rest timer">⏱ <span id="restTimerDisplay">1:30</span></button>
-    <button id="saveEntryBtn" type="button" class="btn-primary save-btn">Save Exercise</button>
+  <!-- ===== Backup ===== -->
+  <section data-view="backup" class="hidden">
+    <div class="card">
+      <h2>Backup &amp; restore</h2>
+      <p>Your data lives only in this browser. Export a backup now and then and keep it somewhere safe.</p>
+      <div style="height:14px"></div>
+      <button class="primary" id="exportBtn" type="button">Export backup (.json)</button>
+      <label class="secondary file-label" for="importFile">Import backup file</label>
+      <input id="importFile" class="hidden" type="file" accept=".json,application/json">
+      <p class="note">Import merges with the data on this device and skips duplicates.</p>
+      <div style="height:14px"></div>
+      <button class="secondary danger" id="deleteAll" type="button" style="width:100%">Delete all workout data</button>
+    </div>
+  </section>
+</main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<dialog id="exerciseDialog" aria-labelledby="dialogTitle">
+  <h2 id="dialogTitle">Edit exercise</h2>
+  <div class="field" style="margin-top:12px">
+    <label for="dialogName">Name</label>
+    <input id="dialogName" placeholder="Exercise name" autocomplete="off">
+    <div id="dialogRenameNote" class="note hidden"></div>
   </div>
-
-  <!-- BOTTOM NAVIGATION -->
-  <nav class="bottom-nav" aria-label="Primary Navigation">
-    <button type="button" class="nav-item active" data-view="log">
-      <span class="nav-icon">＋</span>
-      <span class="nav-label">Log</span>
-    </button>
-    <button type="button" class="nav-item" data-view="history">
-      <span class="nav-icon">◷</span>
-      <span class="nav-label">History</span>
-    </button>
-    <button type="button" class="nav-item" data-view="progress">
-      <span class="nav-icon">↗</span>
-      <span class="nav-label">Progress</span>
-    </button>
-    <button type="button" class="nav-item" data-view="settings">
-      <span class="nav-icon">⚙</span>
-      <span class="nav-label">Settings</span>
-    </button>
-  </nav>
-</div>
-
-<!-- EXERCISE PICKER MODAL / SHEET -->
-<dialog id="exercisePickerDialog" class="bottom-sheet">
-  <div class="sheet-header">
-    <h3>Select Exercise</h3>
-    <button id="closePickerBtn" type="button" class="icon-btn" aria-label="Close">×</button>
+  <label>Muscles worked</label>
+  <p class="meta" style="margin:0">Tap a muscle: <strong style="color:var(--accent)">primary</strong> (1 set, up to 2) → secondary (½ set) → off.</p>
+  <div id="muscleGrid" class="muscle-grid"></div>
+  <div class="field" style="margin-top:12px">
+    <label for="dialogUrl">ExRx link <span style="font-weight:400">(optional)</span></label>
+    <input id="dialogUrl" type="url" inputmode="url" placeholder="https://exrx.net/WeightExercises/..." autocomplete="off">
+    <div class="note" id="dialogUrlNote"></div>
   </div>
-  <div class="sheet-search">
-    <input id="pickerSearchInput" type="search" placeholder="Search exercises...">
-    <select id="pickerMuscleFilter">
-      <option value="">All Muscles</option>
-    </select>
+  <div class="dialog-links">
+    <button type="button" class="link-btn hidden" id="dialogReset">Reset to default</button>
+    <button type="button" class="link-btn danger-link hidden" id="dialogDelete">Delete exercise</button>
   </div>
-  <div id="pickerList" class="picker-list"></div>
+  <div class="dialog-actions">
+    <button type="button" class="secondary" id="dialogCancel">Cancel</button>
+    <button type="button" class="primary" id="dialogSave">Save</button>
+  </div>
+</dialog>
+<dialog id="entryDialog" aria-labelledby="entryTitle">
+  <h2 id="entryTitle">Edit entry</h2>
+  <div class="field" style="margin-top:12px">
+    <label for="entryName">Exercise</label>
+    <input id="entryName" autocomplete="off" list="entryNames">
+    <datalist id="entryNames"></datalist>
+  </div>
+  <div class="entry-grid">
+    <div class="field"><label for="entryDate">Date</label><input id="entryDate" type="date"></div>
+    <div class="field"><label for="entryUnit">Unit</label><select id="entryUnit"><option value="lbs">lbs</option><option value="kg">kg</option></select></div>
+  </div>
+  <label>Sets</label>
+  <div id="entrySets"></div>
+  <button type="button" class="link-btn" id="entryAddSet">+ Add set</button>
+  <div class="check-row" style="margin:10px 0 0"><input type="checkbox" id="entrySore"><label for="entrySore">Felt sore</label></div>
+  <div class="check-row" style="margin:8px 0 0"><input type="checkbox" id="entryDeload"><label for="entryDeload">Deload session</label></div>
+  <div class="dialog-links"><button type="button" class="link-btn danger-link" id="entryDelete">Delete entry</button></div>
+  <div class="dialog-actions">
+    <button type="button" class="secondary" id="entryCancel">Cancel</button>
+    <button type="button" class="primary" id="entrySave">Save</button>
+  </div>
 </dialog>
 
-<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="js/logic.js"></script>
+<script src="js/data.js"></script>
+<script src="js/core.js"></script>
+<script src="js/progression.js"></script>
 <script src="js/workout.js"></script>
+<script src="js/exercises.js"></script>
+<script src="js/history.js"></script>
+<script src="js/goals.js"></script>
 <script src="js/backup-ui.js"></script>
-<script>
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
-  }
-</script>
 </body>
 </html>
