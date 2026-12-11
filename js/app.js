@@ -1,30 +1,18 @@
 // Entry point: navigation, re-rendering after data changes, start-up and
 // the service worker.
-import { plural } from './util.js';
-import { workouts, onChange, saveSettings } from './store.js';
-import { exerciseIndex } from './exercises.js';
-import { nav, setHeader } from './ui.js';
+import { $ } from './util.js';
+import { onChange, saveSettings } from './store.js';
+import { nav } from './ui.js';
 import { initLog, refreshLog } from './log.js';
 import { initHistory, renderHistory } from './history.js';
 import { initCharts, renderCharts } from './charts.js';
 import { initSettings, renderSettings, openEditor, applyTheme } from './settings.js';
 import { initBackup } from './backup.js';
 
-const HEADERS = {
-  history: () => {
-    const days = new Set(workouts.map(w => w.date)).size;
-    return { title: 'History', sub: 'Your workouts, day by day', pill: days ? plural(days, 'workout') : '' };
-  },
-  progress: () => ({ title: 'Progress', sub: 'Estimated one-rep max over time', pill: exerciseIndex().length ? plural(exerciseIndex().length, 'exercise') : '' }),
-  settings: () => ({ title: 'Settings', sub: 'Goals, recovery and preferences' }),
-};
-
-// Header for screens other than Workout (log.js draws that one).
-function renderHeader() {
-  if (HEADERS[nav.view]) setHeader(HEADERS[nav.view]());
-}
+let lastTab = 'train';  // where Settings goes back to
 
 function show(view) {
+  if (view !== 'settings') lastTab = view;
   nav.view = view;
   document.body.dataset.active = view;
   document.querySelectorAll('[data-view]').forEach(s => s.classList.toggle('hidden', s.dataset.view !== view));
@@ -33,10 +21,8 @@ function show(view) {
     if (b.dataset.tab === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   window.scrollTo({ top: 0 });
-  refreshLog();           // also hides the exercise drawer away from Workout
-  renderHeader();
-  if (view === 'progress') renderCharts();
-  if (view === 'settings') renderSettings(); // the 7-day window may have moved
+  if (view === 'train') refreshLog();
+  if (view === 'progress') { renderSettings(); renderCharts(); } // the 7-day window may have moved
 }
 
 // Any change to workouts or settings re-renders every view that depends on them.
@@ -44,11 +30,12 @@ function renderAll() {
   renderHistory();
   renderSettings();
   refreshLog();
-  renderHeader();
   if (nav.view === 'progress') renderCharts();
 }
 
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+$('openSettings').addEventListener('click', () => show('settings'));
+$('closeSettings').addEventListener('click', () => show(lastTab));
 document.addEventListener('edit-muscles', e => openEditor(e.detail));
 window.addEventListener('resize', () => { if (nav.view === 'progress') renderCharts(); });
 
@@ -61,7 +48,7 @@ initBackup();
 initLog();
 renderHistory();
 renderSettings();
-show('log');
+show('train');
 onChange(renderAll);
 
 // Offline support; reloads once when a new version takes over.

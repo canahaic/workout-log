@@ -3,7 +3,10 @@
 A small, phone-friendly workout tracker. It stores workout entries in the browser on the device; there is no account, server, or storing of your data.
 
 ## Features
-- Log one exercise at a time. Use preset or type whatever you want.
+- Log one exercise at a time, one set at a time: drag the weight ruler (or tap the number to type), tap reps ±, then **Log set**. Sets are prefilled from last time.
+- Built for one thumb: everything you touch mid-set sits at the bottom of the screen.
+- Rest timer starts after each set (adjustable in **Settings → Training**, or off) and vibrates when rest is over.
+- Today screen: the day's workout, this week at a glance, working sets / volume / PRs, and an in-progress exercise to resume.
 - Progressive-overload encouraged: a + button glows when increasing rep or weight would push your estimated 1RM past your last regular session.
 - Per-muscle progress tracking: counts consecutive training days without improvement (heavier, more reps, or a higher estimated 1RM) across each muscle group. After an adjustable number of sessions (2–6) it suggests a progression (one more rep, or a weight step).
 - Per-muscle soreness tracking: Suggests a deload after an adjustable sore streak (2–4 sessions); adjusts weight accordingly.
@@ -36,9 +39,9 @@ js/
   exercises.js      muscle profiles, search, ExRx links, rename/merge/delete
   analysis.js       1RM math, weekly sets, stall and soreness tracking
   ui.js             toast, celebration, progress bars
-  log.js            Workout screen (exercise picker, sets, drawer, hints, drafts, saving)
+  log.js            Train tab: Today, set-by-set logging, rest timer, picker, drafts, saving
   history.js        History and the past-entry editor
-  charts.js         Progress (estimated 1RM) graphs
+  charts.js         Estimated 1RM graphs on the Progress tab
   settings.js       Settings screen and the exercise editor
   backup.js         export / import / delete all (in Settings)
 ```

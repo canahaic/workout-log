@@ -59,6 +59,7 @@ function renderDays(el, days, emptyText) {
 
 export function renderHistory() {
   const q = exKey($('historyFilter').value), all = groupByDay(workouts);
+  $('historySub').textContent = all.length ? `${all.length} ${all.length === 1 ? 'workout' : 'workouts'} logged` : 'Your workouts, day by day';
   renderDays($('historyList'), all.filter(d => !q || d.items.some(w => exKey(w.exercise).includes(q))),
     workouts.length ? 'No matching workouts.' : 'Nothing logged yet.');
 }

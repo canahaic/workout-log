@@ -40,6 +40,7 @@ export function normalizeSettings(v) {
     hidden: Array.isArray(v.hidden) ? [...new Set(v.hidden.map(exKey).filter(k => libraryDefault(k)))] : [],
     stallThreshold: clampInt(v.stallThreshold, 2, 6, 3),
     soreThreshold: clampInt(v.soreThreshold, 2, 4, 2),
+    restSeconds: clampInt(v.restSeconds, 0, 600, 120),
     goals,
     exercises,
   };

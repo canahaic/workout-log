@@ -1,20 +1,8 @@
-// Shared bits of UI: the header, toast messages, the goal celebration, progress bars.
+// Shared bits of UI: toast messages, the goal celebration, progress bars.
 import { $ } from './util.js';
 
 // Which screen is showing (set by app.js).
 export const nav = { view: 'log' };
-
-// The top bar. On the Workout screen the title is the exercise name and opens its drawer.
-export function setHeader({ title, sub = '', pill = '', pillTone = '', expandable = false, expanded = false }) {
-  $('viewTitle').textContent = title;
-  $('viewSub').textContent = sub;
-  $('viewSub').classList.toggle('hidden', !sub);
-  $('headPill').textContent = pill;
-  $('headPill').className = 'head-pill' + (pillTone ? ' ' + pillTone : '') + (pill ? '' : ' hidden');
-  const btn = $('titleBtn');
-  btn.disabled = !expandable;
-  btn.setAttribute('aria-expanded', String(expandable && expanded));
-}
 
 let toastTimer;
 export function toast(message, party = false) {

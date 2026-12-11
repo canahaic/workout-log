@@ -1,5 +1,5 @@
 // Change this version whenever you publish an app update.
-const CACHE_NAME = 'workout-log-v13';
+const CACHE_NAME = 'workout-log-v14';
 const APP_FILES = [
   './',
   './index.html',
@@ -49,8 +49,20 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
 
-  if (request.method !== 'GET' ||
-      url.origin !== self.location.origin) return;
+  if (request.method !== 'GET') return;
+
+  // Google Fonts: keep a copy so the app looks the same offline.
+  if (url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com') {
+    event.respondWith((async () => {
+      const cached = await caches.match(request);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok || response.type === 'opaque') (await caches.open(CACHE_NAME)).put(request, response.clone());
+      return response;
+    })());
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
 
   // Always get the latest HTML when online.
   if (request.mode === 'navigate') {

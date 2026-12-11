@@ -16,10 +16,15 @@ import { toast, progressBar } from './ui.js';
 function renderGoals() {
   const { counts, unassigned } = weeklyVolume();
   const active = MUSCLES.filter(([id]) => settings.goals[id] > 0);
-  $('goalProgress').innerHTML = (!active.length ? '<div class="empty">Set a goal below to track it here.</div>'
+  const total = active.reduce((n, [id]) => n + Math.min(counts[id], settings.goals[id]), 0);
+  const goal = active.reduce((n, [id]) => n + settings.goals[id], 0);
+  const met = active.filter(([id]) => counts[id] >= settings.goals[id]).length;
+  $('weekTotal').innerHTML = active.length
+    ? `<strong>${round1(total)}</strong> of ${goal} sets · ${met} of ${active.length} muscles on track` : '';
+  $('goalProgress').innerHTML = (!active.length ? '<div class="empty">Set weekly goals in Settings to track sets per muscle here.</div>'
     : active.map(([id, label]) => {
       const done = counts[id], goal = settings.goals[id], met = done >= goal;
-      return `<div class="goal-row">
+      return `<div class="goal-row${met ? ' met' : ''}">
         <div class="goal-head"><strong>${label}</strong><span class="${met ? 'done' : ''}">${round1(done)} / ${goal}${met ? ' ✓' : ''}</span></div>
         ${progressBar(done, goal, label)}
       </div>`;
@@ -239,6 +244,7 @@ export function initSettings() {
     ['oneRmFormula', 'formula', el => el.value],
     ['stallThreshold', 'stallThreshold', el => Number(el.value)],
     ['soreThreshold', 'soreThreshold', el => Number(el.value)],
+    ['restSeconds', 'restSeconds', el => Number(el.value)],
   ];
   prefs.forEach(([id, key, read]) => {
     const el = $(id);

@@ -3,87 +3,131 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1828">
+<meta name="theme-color" content="#0b1112">
 <meta name="description" content="A simple private workout tracker.">
 <title>Workout Log</title>
 <link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;700&amp;display=swap">
 <link rel="stylesheet" href="css/style.css">
 <!-- Apply the saved theme before first paint so there's no flash. -->
 <script src="js/theme-boot.js"></script>
 <script type="module" src="js/app.js"></script>
 </head>
-<body>
+<body data-active="train" data-mode="today">
 <!-- Icons, reused with <svg><use href="#i-…"/></svg> -->
 <svg class="sprite" aria-hidden="true">
-  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5v1a3 3 0 0 0 3 3M16 6h3v1a3 3 0 0 1-3 3M12 13v4M8.5 20h7M10 17h4"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4"/></symbol>
   <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 7h12l-3-3M17 17H5l3 3"/></symbol>
-  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M4 14h4l2-6 4 12 2-6h4"/></symbol>
+  <symbol id="i-train" viewBox="0 0 24 24"><path d="M6 8v8M18 8v8M3 10v4M21 10v4M6 12h12"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19h16M7 15l4-4 3 3 5-6"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></symbol>
 </svg>
 
-<header class="topbar">
-  <div class="topbar-row">
-    <div class="title-block">
-      <button id="titleBtn" class="title-btn" type="button" aria-expanded="false" aria-controls="drawer" disabled>
-        <span id="viewTitle">Workout</span>
-        <svg class="icon chevron" id="titleChevron"><use href="#i-chevron"/></svg>
-      </button>
-      <label class="date-line" id="dateLine">
-        <span id="dateText"></span>
-        <input id="workoutDate" type="date" aria-label="Workout date">
-      </label>
-      <p id="viewSub" class="view-sub hidden"></p>
-    </div>
-    <span id="headPill" class="head-pill"></span>
-  </div>
-</header>
-
-<!-- Exercise details, opened from the exercise name -->
-<div id="drawer" class="drawer hidden">
-  <div class="chip-row" id="muscleChips"></div>
-  <div class="stat-line" id="liveEstimate">
-    <svg class="icon"><use href="#i-trophy"/></svg>
-    <span>Est. 1RM</span><strong id="liveEstimateValue">—</strong>
-    <span id="liveEstimateStatus" class="stat-note"></span>
-  </div>
-  <div id="groupCountdown" class="countdown hidden"></div>
-  <div class="drawer-links">
-    <a id="exrxLink" class="text-link" target="_blank" rel="noopener"><svg class="icon"><use href="#i-link"/></svg>How to do it</a>
-    <button id="switchExercise" class="text-link" type="button"><svg class="icon"><use href="#i-swap"/></svg>Change exercise</button>
-  </div>
-</div>
-
 <main>
-  <!-- ===== Workout ===== -->
-  <section data-view="log">
-    <div id="emptyState" class="empty-state">
-      <button id="addExerciseBtn" class="fab" type="button" aria-label="Add an exercise"><svg class="icon"><use href="#i-plus"/></svg></button>
-      <p>Tap + to add an exercise</p>
+  <!-- ===== Train ===== -->
+  <section data-view="train">
+    <!-- Today -->
+    <div id="todayScreen">
+      <header class="page-head">
+        <div class="head-row">
+          <label class="date-line" id="dateLine"><span id="dateText"></span><input id="workoutDate" type="date" aria-label="Workout date"></label>
+          <button class="icon-btn" id="openSettings" type="button" aria-label="Settings"><svg class="icon"><use href="#i-sliders"/></svg></button>
+        </div>
+        <h1 id="dayTitle">Today</h1>
+        <p id="daySub" class="sub"></p>
+      </header>
+      <div class="week" id="weekStrip" aria-label="This week"></div>
+      <div class="stats" id="dayStats"></div>
+      <h3 class="list-title">Exercises</h3>
+      <div id="todayList" class="ex-list"></div>
     </div>
-    <div id="todayList" class="today-list"></div>
 
-    <div id="logCard" class="hidden">
-      <div id="progressTip" class="tip hidden" aria-live="polite"></div>
+    <!-- Logging an exercise -->
+    <div id="logScreen" class="hidden">
+      <header class="log-head">
+        <button class="icon-btn" id="logBack" type="button" aria-label="Back to today"><svg class="icon"><use href="#i-back"/></svg></button>
+        <button class="log-title" id="logTitle" type="button" aria-label="Exercise details"><span id="exTitle"></span><small id="exMuscles"></small></button>
+        <button class="icon-btn" id="logMore" type="button" aria-label="Exercise details"><svg class="icon"><use href="#i-dots"/></svg></button>
+      </header>
+      <div id="setList" class="set-list"></div>
+      <p id="liveEstimate" class="estimate"><svg class="icon"><use href="#i-trophy"/></svg>Est. 1RM <strong id="liveEstimateValue">—</strong><span id="liveEstimateStatus"></span></p>
+      <div id="overloadChip" class="chip-hint hidden" aria-live="polite"></div>
       <div id="deloadPrompt" class="notice hidden" aria-live="polite"></div>
-      <div id="sets"></div>
-      <div class="controls-row">
-        <button class="discard-btn" id="discardExercise" type="button"><svg class="icon"><use href="#i-x"/></svg>Discard</button>
-        <label class="tile-toggle">Felt sore / DOMS<span class="switch"><input type="checkbox" id="soreCheck"><span></span></span></label>
+      <div id="progressTip" class="tip hidden" aria-live="polite"></div>
+
+      <div class="editor">
+        <div class="eyebrow" id="editorLabel">SET 1 · WEIGHT</div>
+        <div class="weight-row">
+          <button class="round" type="button" data-nudge="weight" data-dir="-1" aria-label="Less weight"><svg class="icon"><use href="#i-minus"/></svg></button>
+          <label class="big-num"><input id="weightInput" class="num-input" type="number" min="0" inputmode="decimal" placeholder="0" aria-label="Weight"><span id="unitLabel">lb</span></label>
+          <button class="round" id="weightPlus" type="button" data-nudge="weight" data-dir="1" aria-label="More weight"><svg class="icon"><use href="#i-plus"/></svg></button>
+        </div>
+        <div class="ruler" id="ruler" role="slider" tabindex="0" aria-label="Weight, drag to change" aria-valuemin="0">
+          <div class="ruler-track" id="rulerTrack"></div>
+          <div class="ruler-mark"></div>
+        </div>
+        <div class="reps-row">
+          <button class="round lg" type="button" data-nudge="reps" data-dir="-1" aria-label="One fewer rep"><svg class="icon"><use href="#i-minus"/></svg></button>
+          <label class="reps-num"><input id="repsInput" class="num-input" type="number" min="0" inputmode="numeric" placeholder="0" aria-label="Reps"><span>REPS</span></label>
+          <button class="round lg" id="repsPlus" type="button" data-nudge="reps" data-dir="1" aria-label="One more rep"><svg class="icon"><use href="#i-plus"/></svg></button>
+        </div>
+        <div class="toggles">
+          <button class="toggle" id="workingToggle" type="button" aria-pressed="true">Working set</button>
+          <button class="toggle" id="soreToggle" type="button" aria-pressed="false">Felt sore</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Rest timer -->
+    <div id="restScreen" class="hidden">
+      <header class="log-head">
+        <button class="icon-btn" id="restBack" type="button" aria-label="Back to the exercise"><svg class="icon"><use href="#i-back"/></svg></button>
+        <div class="log-title"><span>Rest</span><small id="restSub"></small></div>
+      </header>
+      <div class="ring">
+        <svg viewBox="0 0 280 280" aria-hidden="true">
+          <circle cx="140" cy="140" r="124" class="ring-bg"/>
+          <circle cx="140" cy="140" r="124" class="ring-fg" id="restRing"/>
+        </svg>
+        <div class="ring-text"><strong id="restTime" role="timer">2:00</strong><span id="restOf"></span></div>
+      </div>
+      <div class="rest-adjust">
+        <button class="pill-btn" id="restMinus" type="button">−15 s</button>
+        <button class="pill-btn" id="restPlus" type="button">+15 s</button>
+      </div>
+      <div class="next-card">
+        <div class="eyebrow">NEXT UP</div>
+        <div class="next-row"><span id="restNextSet">Set 2</span><strong id="restNextValue"></strong></div>
+        <p id="restNextHint"></p>
       </div>
     </div>
   </section>
 
-  <!-- ===== History ===== -->
-  <section data-view="history" class="hidden">
-    <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="historyFilter" placeholder="Filter by exercise" aria-label="Filter by exercise"></label>
-    <div id="historyList"></div>
-  </section>
-
-  <!-- ===== Progress (estimated 1RM) ===== -->
+  <!-- ===== Progress ===== -->
   <section data-view="progress" class="hidden">
+    <header class="page-head">
+      <h1>This week</h1>
+      <p class="sub">Last 7 days · working sets per muscle</p>
+    </header>
+    <p class="week-total" id="weekTotal"></p>
+    <div id="goalProgress"></div>
+    <h2 class="section-title">Recovery</h2>
+    <div class="card" id="recoveryList"></div>
+    <h2 class="section-title">Estimated 1RM</h2>
     <div class="progress-filters">
       <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="progressFilter" placeholder="Exercise or muscle" aria-label="Filter exercises by name or muscle" autocomplete="off"></label>
       <select id="progressMuscleFilter" aria-label="Filter graphs by muscle group"></select>
@@ -93,17 +137,42 @@
     <p id="chartLegend" class="note"></p>
   </section>
 
+  <!-- ===== History ===== -->
+  <section data-view="history" class="hidden">
+    <header class="page-head">
+      <h1>History</h1>
+      <p class="sub" id="historySub">Your workouts, day by day</p>
+    </header>
+    <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="historyFilter" placeholder="Filter by exercise" aria-label="Filter by exercise"></label>
+    <div id="historyList"></div>
+  </section>
+
   <!-- ===== Settings ===== -->
   <section data-view="settings" class="hidden">
-    <details class="card fold" data-fold="week" open>
-      <summary><h2>This week</h2></summary>
-      <p class="meta">Working sets over the last 7 days. Primary muscle = 1 set, secondary = ½ set.</p>
-      <div id="goalProgress"></div>
+    <header class="page-head">
+      <div class="head-row">
+        <button class="icon-btn" id="closeSettings" type="button" aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
+      </div>
+      <h1>Settings</h1>
+    </header>
+    <details class="card fold" data-fold="goals" open>
+      <summary><h2>Weekly set goals</h2></summary>
+      <p class="meta">Working sets per muscle over the last 7 days. Research suggests roughly 10–20. 0 = off.</p>
+      <div id="goalInputs" class="goal-grid"></div>
+      <div class="goal-actions">
+        <button type="button" class="link-btn" id="goalsTen">Set all to 10</button>
+        <button type="button" class="link-btn muted" id="goalsOff">Turn all off</button>
+      </div>
     </details>
-    <details class="card fold" data-fold="recovery" open>
-      <summary><h2>Progress &amp; recovery</h2></summary>
-      <p class="meta">Tracked per muscle across all of its exercises. One session = one training day.</p>
-      <div id="recoveryList"></div>
+    <details class="card fold" data-fold="training">
+      <summary><h2>Training</h2></summary>
+      <div class="settings-row">
+        <span>Rest timer</span>
+        <select id="restSeconds" aria-label="Rest timer length">
+          <option value="0">Off</option><option value="60">1:00</option><option value="90">1:30</option>
+          <option value="120">2:00</option><option value="180">3:00</option><option value="240">4:00</option>
+        </select>
+      </div>
       <div class="settings-row">
         <span>Flag a stall after no progress in</span>
         <select id="stallThreshold" aria-label="Sessions without progress before flagging a stall">
@@ -117,20 +186,11 @@
           <option value="2">2 sessions</option><option value="3">3 sessions</option><option value="4">4 sessions</option>
         </select>
       </div>
-      <p class="note">A deload is also suggested when a muscle is sore in 3 of its last 4 sessions. Progression isn't suggested while a muscle is sore or its performance just dipped.</p>
-    </details>
-    <details class="card fold" data-fold="goals">
-      <summary><h2>Weekly set goals</h2></summary>
-      <p class="meta">Research suggests roughly 10–20 sets per muscle per week. 0 = off.</p>
-      <div id="goalInputs" class="goal-grid"></div>
-      <div class="goal-actions">
-        <button type="button" class="link-btn" id="goalsTen">Set all to 10</button>
-        <button type="button" class="link-btn muted" id="goalsOff">Turn all off</button>
-      </div>
+      <p class="note">Tracked per muscle across all its exercises; one session = one training day. A deload is also suggested when a muscle is sore in 3 of its last 4 sessions. Progression isn't suggested while a muscle is sore or its performance just dipped.</p>
     </details>
     <details class="card fold" data-fold="exercises">
       <summary><h2>Exercises</h2></summary>
-      <p class="meta">Tap an exercise to change the muscles it works.</p>
+      <p class="meta">Tap an exercise to change the muscles it works. Primary muscle = 1 set, secondary = ½ set.</p>
       <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="exerciseFilter" placeholder="Search by name or muscle" aria-label="Find an exercise" autocomplete="off"></label>
       <div id="exerciseList"></div>
       <button type="button" class="btn ghost block" id="addExercise"><svg class="icon"><use href="#i-plus"/></svg>Add exercise</button>
@@ -140,7 +200,7 @@
       <div class="settings-row">
         <span>Theme</span>
         <select id="themeSetting" aria-label="Theme">
-          <option value="default">Default</option>
+          <option value="default">Teal</option>
           <option value="amoled">Black (AMOLED)</option>
           <option value="light">Light</option>
         </select>
@@ -180,27 +240,54 @@
 </main>
 
 <footer class="dock">
-  <div class="action-row" id="logActions">
-    <button class="btn ghost" id="addSet" type="button"><svg class="icon"><use href="#i-plus"/></svg>Add Set</button>
-    <button class="btn primary" id="saveExercise" type="button">Save Exercise</button>
+  <div class="dock-actions" id="todayActions">
+    <button class="btn primary big" id="addExerciseBtn" type="button"><svg class="icon"><use href="#i-plus"/></svg>Add exercise</button>
+  </div>
+  <div class="dock-actions" id="logActions">
+    <button class="btn ghost big" id="finishExercise" type="button">Finish</button>
+    <button class="btn primary big" id="logSet" type="button"><svg class="icon"><use href="#i-check"/></svg><span id="logSetLabel">Log set 1</span></button>
+  </div>
+  <div class="dock-actions" id="restActions">
+    <button class="btn ghost big" id="restFinish" type="button">Finish</button>
+    <button class="btn primary big" id="restSkip" type="button">Start set 2</button>
   </div>
   <nav class="tabbar" aria-label="Main navigation">
-    <button type="button" data-tab="log" class="tab active">Workout</button>
-    <button type="button" data-tab="history" class="tab">History</button>
-    <button type="button" data-tab="progress" class="tab">Progress</button>
-    <button type="button" data-tab="settings" class="tab">Settings</button>
+    <button type="button" data-tab="train" class="tab active"><svg class="icon"><use href="#i-train"/></svg>Train</button>
+    <button type="button" data-tab="progress" class="tab"><svg class="icon"><use href="#i-chart"/></svg>Progress</button>
+    <button type="button" data-tab="history" class="tab"><svg class="icon"><use href="#i-cal"/></svg>History</button>
   </nav>
 </footer>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <!-- Pick or create an exercise -->
-<dialog id="pickerDialog" class="sheet" aria-label="Choose an exercise">
-  <div class="sheet-head">
-    <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="exerciseSearch" placeholder="Exercise or muscle" aria-label="Search exercises" autocomplete="off" enterkeyhint="go"></label>
-    <button type="button" class="link-btn muted" id="pickerClose">Cancel</button>
+<dialog id="pickerDialog" class="sheet full" aria-labelledby="pickerTitle">
+  <div class="sheet-top">
+    <h2 id="pickerTitle">Add exercise</h2>
+    <button type="button" class="icon-btn" id="pickerClose" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
   </div>
-  <div id="pickerList" class="picker-list" role="listbox" aria-label="Exercises"></div>
+  <div class="chips" id="regionChips"></div>
+  <div id="pickerList" class="picker-list"></div>
+  <div class="sheet-bottom">
+    <label class="search pill"><svg class="icon"><use href="#i-search"/></svg><input id="exerciseSearch" placeholder="Search name or muscle" aria-label="Search exercises" autocomplete="off" enterkeyhint="go"></label>
+  </div>
+</dialog>
+
+<!-- Details of the exercise being logged -->
+<dialog id="detailSheet" class="sheet" aria-labelledby="detailTitle">
+  <div class="sheet-top">
+    <h2 id="detailTitle"></h2>
+    <button type="button" class="icon-btn" id="detailClose" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="sheet-body">
+    <div class="chip-row" id="muscleChips"></div>
+    <div id="groupCountdown" class="countdown hidden"></div>
+    <div class="sheet-links">
+      <a id="exrxLink" class="row-link" target="_blank" rel="noopener"><svg class="icon"><use href="#i-link"/></svg>How to do it (ExRx)</a>
+      <button id="switchExercise" class="row-link" type="button"><svg class="icon"><use href="#i-swap"/></svg>Change exercise</button>
+      <button id="discardExercise" class="row-link danger" type="button"><svg class="icon"><use href="#i-x"/></svg>Discard this exercise</button>
+    </div>
+  </div>
 </dialog>
 
 <!-- Edit an exercise: name, muscles, ExRx link -->
