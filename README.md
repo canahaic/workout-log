@@ -36,11 +36,11 @@ js/
   exercises.js      muscle profiles, search, ExRx links, rename/merge/delete
   analysis.js       1RM math, weekly sets, stall and soreness tracking
   ui.js             toast, celebration, progress bars
-  log.js            Log exercise screen (sets, hints, drafts, saving)
-  history.js        History / Recent activity and the past-entry editor
-  charts.js         1RM progress graphs
+  log.js            Workout screen (exercise picker, sets, drawer, hints, drafts, saving)
+  history.js        History and the past-entry editor
+  charts.js         Progress (estimated 1RM) graphs
   settings.js       Settings screen and the exercise editor
-  backup.js         export / import / delete all
+  backup.js         export / import / delete all (in Settings)
 ```
 
 Data flows one way: screens change `store.js`, which saves to the browser and notifies `app.js`, which re-renders. Because the scripts are ES modules, open the app through a web server (e.g. GitHub Pages, or `python3 -m http.server`) rather than by double-clicking `index.html`.
@@ -50,7 +50,7 @@ Data flows one way: screens change `store.js`, which saves to the browser and no
 - **Android:** Open the URL in Chrome → menu (⋮) → Add to Home screen / Install app.
 
 ## Backups and privacy
-Data is saved in that browser's local storage. It does not automatically sync to another phone or browser. Export a backup from the **Backup** tab regularly. Backups include workouts, your exercise muscle settings and weekly goals. Store the `.json` file somewhere safe. To restore, open the app on the device and use **Import backup file**.
+Data is saved in that browser's local storage. It does not automatically sync to another phone or browser. Export a backup regularly from **Settings → Backup & data**. Backups include workouts, your exercise muscle settings and weekly goals. Store the `.json` file somewhere safe. To restore, open the app on the device and use **Import backup** in the same section.
 
 Clearing browser website data may erase the workout history. Private/incognito browsing may not retain it.
 

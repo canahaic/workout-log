@@ -72,3 +72,10 @@ export function saveSettings({ quiet = false } = {}) {
   localStorage.setItem(STORAGE.settings, JSON.stringify(settings));
   if (!quiet) notify();
 }
+
+// Remembered UI state (open Settings sections, the exercise drawer).
+export const uiState = readJson(STORAGE.ui, {}) || {};
+export function saveUiState(patch) {
+  Object.assign(uiState, patch);
+  try { localStorage.setItem(STORAGE.ui, JSON.stringify(uiState)); } catch { /* storage unavailable */ }
+}

@@ -1,8 +1,8 @@
 // The Settings screen: weekly goals, progress & recovery, the exercise list
 // and editor dialog, preferences, and remembering which sections are open.
-import { STORAGE, MUSCLES, MUSCLE_IDS, THEMES } from './config.js';
+import { MUSCLES, MUSCLE_IDS, THEMES } from './config.js';
 import { $, exKey, escapeHtml, round1, plural, entries } from './util.js';
-import { settings, saveSettings, saveWorkouts } from './store.js';
+import { settings, saveSettings, saveWorkouts, uiState, saveUiState } from './store.js';
 import { LIBRARY_NAMES, libraryDefault, isLibraryEntry, cleanUrl, sameMuscles } from './library.js';
 import {
   profileFor, hasMuscles, muscleSummary, matchesSearch, exrxLink, isHidden,
@@ -196,13 +196,11 @@ export function applyTheme() {
 
 // Collapsible sections remember whether they're open.
 function initFolds() {
-  let open = {};
-  try { open = JSON.parse(localStorage.getItem(STORAGE.ui))?.folds || {}; } catch { /* default state */ }
+  const open = uiState.folds || {};
   const folds = [...document.querySelectorAll('details.fold')];
   folds.forEach(d => {
     if (d.dataset.fold in open) d.open = !!open[d.dataset.fold];
-    d.addEventListener('toggle', () => localStorage.setItem(STORAGE.ui,
-      JSON.stringify({ folds: Object.fromEntries(folds.map(x => [x.dataset.fold, x.open])) })));
+    d.addEventListener('toggle', () => saveUiState({ folds: Object.fromEntries(folds.map(x => [x.dataset.fold, x.open])) }));
   });
 }
 

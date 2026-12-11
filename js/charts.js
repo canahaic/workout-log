@@ -1,6 +1,6 @@
-// The "1RM progress" screen: one estimated-1RM line chart per exercise.
+// The Progress screen: one estimated-1RM line chart per exercise.
 import { MUSCLES } from './config.js';
-import { $, exKey, escapeHtml, round1, plural, formatWeight } from './util.js';
+import { $, exKey, escapeHtml, round1, plural, formatWeight, shortDate } from './util.js';
 import { workouts, unit } from './store.js';
 import { profileFor, exerciseIndex, matchesSearch, exrxLink } from './exercises.js';
 import { entryBest, formulaName } from './analysis.js';
@@ -20,7 +20,7 @@ function drawChart(canvas, data) {
   const ctx = canvas.getContext('2d');
   const css = getComputedStyle(document.documentElement);
   const [lineColor, mutedColor, accentColor] = ['--line', '--muted', '--accent'].map(v => css.getPropertyValue(v).trim());
-  const width = Math.max(260, canvas.getBoundingClientRect().width || 300), height = 200;
+  const width = Math.max(260, canvas.getBoundingClientRect().width || 300), height = 180;
   const dpr = window.devicePixelRatio || 1;
   canvas.width = width * dpr;
   canvas.height = height * dpr;
@@ -30,29 +30,38 @@ function drawChart(canvas, data) {
   const min = Math.min(...values), max = Math.max(...values);
   const pad = Math.max((max - min) * .18, max * .06, 2);
   const lo = Math.max(0, min - pad), hi = max + pad;
-  const left = 48, right = 14, top = 14, bottom = 32;
+  const left = 40, right = 10, top = 12, bottom = 28;
   const plotW = width - left - right, plotH = height - top - bottom;
   const x = i => (data.length === 1 ? left + plotW / 2 : left + i * plotW / (data.length - 1));
   const y = v => top + (hi - v) / (hi - lo) * plotH;
 
-  // Grid lines and y labels
+  // Faint grid lines and y labels
   ctx.strokeStyle = lineColor; ctx.lineWidth = 1;
   ctx.fillStyle = mutedColor; ctx.font = '11px system-ui'; ctx.textAlign = 'right';
-  for (let i = 0; i <= 4; i++) {
-    const val = lo + (hi - lo) * i / 4, yy = y(val);
+  for (let i = 0; i <= 3; i++) {
+    const val = lo + (hi - lo) * i / 3, yy = Math.round(y(val)) + .5;
     ctx.beginPath(); ctx.moveTo(left, yy); ctx.lineTo(width - right, yy); ctx.stroke();
-    ctx.fillText(String(round1(val)), left - 7, yy + 4);
+    ctx.fillText(String(Math.round(val)), left - 8, yy + 4);
   }
-  // Line and points
-  ctx.strokeStyle = accentColor; ctx.lineWidth = 2.5; ctx.beginPath();
-  data.forEach((d, i) => (i ? ctx.lineTo(x(i), y(d.value)) : ctx.moveTo(x(i), y(d.value))));
-  ctx.stroke();
+  // Soft fill under the line, then the line and the latest point
+  const path = () => data.forEach((d, i) => (i ? ctx.lineTo(x(i), y(d.value)) : ctx.moveTo(x(i), y(d.value))));
+  const fill = ctx.createLinearGradient(0, top, 0, top + plotH);
+  fill.addColorStop(0, accentColor + '40');
+  fill.addColorStop(1, accentColor + '00');
+  ctx.beginPath(); path();
+  ctx.lineTo(x(data.length - 1), top + plotH); ctx.lineTo(x(0), top + plotH); ctx.closePath();
+  ctx.fillStyle = fill; ctx.fill();
+  ctx.strokeStyle = accentColor; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.beginPath(); path(); ctx.stroke();
   ctx.fillStyle = accentColor;
-  data.forEach((d, i) => { ctx.beginPath(); ctx.arc(x(i), y(d.value), 4, 0, Math.PI * 2); ctx.fill(); });
+  data.forEach((d, i) => { ctx.beginPath(); ctx.arc(x(i), y(d.value), i === data.length - 1 ? 5 : 3, 0, Math.PI * 2); ctx.fill(); });
   // Date labels: first, middle, last
-  ctx.fillStyle = mutedColor; ctx.font = '10px system-ui'; ctx.textAlign = 'center';
-  [...new Set([0, Math.floor((data.length - 1) / 2), data.length - 1])]
-    .forEach(i => ctx.fillText(data[i].date.slice(5), x(i), height - 10));
+  ctx.fillStyle = mutedColor; ctx.font = '10px system-ui';
+  const last = data.length - 1;
+  [...new Set([0, Math.floor(last / 2), last])].forEach(i => {
+    ctx.textAlign = data.length === 1 || (i > 0 && i < last) ? 'center' : i === 0 ? 'left' : 'right';
+    ctx.fillText(shortDate(data[i].date), x(i) + (ctx.textAlign === 'left' ? -4 : ctx.textAlign === 'right' ? 4 : 0), height - 8);
+  });
 }
 
 export function renderCharts() {
@@ -78,7 +87,7 @@ export function renderCharts() {
 }
 
 export function initCharts() {
-  $('progressMuscleFilter').innerHTML = '<option value="">All muscle groups</option>' +
+  $('progressMuscleFilter').innerHTML = '<option value="">All muscles</option>' +
     MUSCLES.map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
   $('progressFilter').addEventListener('input', renderCharts);
   $('progressMuscleFilter').addEventListener('change', renderCharts);

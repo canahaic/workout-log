@@ -1,25 +1,40 @@
 // Entry point: navigation, re-rendering after data changes, start-up and
 // the service worker.
-import { $ } from './util.js';
-import { onChange, saveSettings } from './store.js';
-import { initLog, refreshLog, currentName } from './log.js';
+import { plural } from './util.js';
+import { workouts, onChange, saveSettings } from './store.js';
+import { exerciseIndex } from './exercises.js';
+import { nav, setHeader } from './ui.js';
+import { initLog, refreshLog } from './log.js';
 import { initHistory, renderHistory } from './history.js';
 import { initCharts, renderCharts } from './charts.js';
 import { initSettings, renderSettings, openEditor, applyTheme } from './settings.js';
 import { initBackup } from './backup.js';
 
-const isVisible = view => !document.querySelector(`[data-view="${view}"]`).classList.contains('hidden');
+const HEADERS = {
+  history: () => {
+    const days = new Set(workouts.map(w => w.date)).size;
+    return { title: 'History', sub: 'Your workouts, day by day', pill: days ? plural(days, 'workout') : '' };
+  },
+  progress: () => ({ title: 'Progress', sub: 'Estimated one-rep max over time', pill: exerciseIndex().length ? plural(exerciseIndex().length, 'exercise') : '' }),
+  settings: () => ({ title: 'Settings', sub: 'Goals, recovery and preferences' }),
+};
 
-function setMenu(open) {
-  $('menu').classList.toggle('hidden', !open);
-  $('menuBtn').setAttribute('aria-expanded', String(open));
+// Header for screens other than Workout (log.js draws that one).
+function renderHeader() {
+  if (HEADERS[nav.view]) setHeader(HEADERS[nav.view]());
 }
 
 function show(view) {
+  nav.view = view;
+  document.body.dataset.active = view;
   document.querySelectorAll('[data-view]').forEach(s => s.classList.toggle('hidden', s.dataset.view !== view));
-  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === view));
-  setMenu(false);
+  document.querySelectorAll('[data-tab]').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab === view);
+    if (b.dataset.tab === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
   window.scrollTo({ top: 0 });
+  refreshLog();           // also hides the exercise drawer away from Workout
+  renderHeader();
   if (view === 'progress') renderCharts();
   if (view === 'settings') renderSettings(); // the 7-day window may have moved
 }
@@ -29,16 +44,13 @@ function renderAll() {
   renderHistory();
   renderSettings();
   refreshLog();
-  if (isVisible('progress')) renderCharts();
+  renderHeader();
+  if (nav.view === 'progress') renderCharts();
 }
 
-// Navigation: hamburger menu and bottom pills share data-tab buttons.
-$('menuBtn').addEventListener('click', () => setMenu($('menu').classList.contains('hidden')));
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
-document.addEventListener('click', e => { if (!e.target.closest('.menu-wrap')) setMenu(false); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
-$('musclesBtn').addEventListener('click', () => openEditor(currentName()));
-window.addEventListener('resize', () => { if (isVisible('progress')) renderCharts(); });
+document.addEventListener('edit-muscles', e => openEditor(e.detail));
+window.addEventListener('resize', () => { if (nav.view === 'progress') renderCharts(); });
 
 saveSettings({ quiet: true }); // persists settings converted from older versions
 applyTheme();
@@ -49,6 +61,7 @@ initBackup();
 initLog();
 renderHistory();
 renderSettings();
+show('log');
 onChange(renderAll);
 
 // Offline support; reloads once when a new version takes over.

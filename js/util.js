@@ -31,6 +31,7 @@ export const localDateStr = d => new Date(d.getTime() - d.getTimezoneOffset() * 
 export const isDateStr = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 const parseDate = s => new Date(s + 'T00:00:00');
 export const weekday = s => parseDate(s).toLocaleDateString(undefined, { weekday: 'long' });
+export const longDate = s => parseDate(s).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 export function shortDate(s) {
   const d = parseDate(s), sameYear = d.getFullYear() === new Date().getFullYear();
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: sameYear ? undefined : 'numeric' });

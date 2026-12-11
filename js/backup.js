@@ -1,4 +1,4 @@
-// The Backup screen: export, import (merge) and delete all.
+// Backup (in Settings): export, import (merge) and delete all.
 import { MUSCLE_IDS } from './config.js';
 import { $, entries } from './util.js';
 import { workouts, settings, normalizeSettings, setWorkouts, saveWorkouts, saveSettings } from './store.js';

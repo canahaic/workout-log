@@ -1,12 +1,12 @@
-// History and "Recent activity": exercises grouped into day workouts, plus
-// the dialog for editing a past entry.
+// History: exercises grouped into day workouts, plus the dialog for editing
+// a past entry (also opened from the Workout screen's day list).
 import { muscleRegion } from './config.js';
 import { $, exKey, escapeHtml, sortNewest, weekday, shortDate, isDateStr } from './util.js';
 import { workouts, setWorkouts, saveWorkouts } from './store.js';
 import { profileFor, exerciseIndex, exrxLink, suggestionPool, canonicalName } from './exercises.js';
 import { toast } from './ui.js';
 
-const openDays = new Set(); // "listId:date" of expanded day cards, kept across re-renders
+const openDays = new Set(); // dates of expanded day cards, kept across re-renders
 
 function groupByDay(list) {
   const days = new Map();
@@ -30,16 +30,16 @@ function dayTitle(date, items) {
 }
 
 function entryHtml(w, name) {
-  const sets = w.sets.map(s => `<span class="${s.working ? 'w' : ''}">${s.weight}×${s.reps}</span>`).join(', ');
-  const badges = (w.isDeload ? '<span class="badge">DELOAD</span>' : '') + (w.sore ? '<span class="badge">SORE</span>' : '');
+  const sets = w.sets.map(s => `<span class="set-chip${s.working ? ' w' : ''}">${s.weight} × ${s.reps}</span>`).join('');
+  const badges = (w.isDeload ? '<span class="badge">Deload</span>' : '') + (w.sore ? '<span class="badge warn">Sore</span>' : '');
   const id = escapeHtml(w.id), label = escapeHtml(name);
   return `<div class="entry">
-    <div class="entry-head"><strong>${exrxLink(name)}${badges}</strong>
+    <div class="entry-head"><strong>${exrxLink(name)}</strong>${badges}
       <span class="entry-actions">
         <button class="entry-btn" type="button" data-edit="${id}" aria-label="Edit ${label} entry">Edit</button>
-        <button class="entry-delete" type="button" data-delete="${id}" aria-label="Delete ${label} entry">×</button>
+        <button class="entry-btn danger" type="button" data-delete="${id}" aria-label="Delete ${label} entry"><svg class="icon"><use href="#i-x"/></svg></button>
       </span></div>
-    <div class="entry-sets">${sets} ${escapeHtml(w.unit || 'lbs')}</div>
+    <div class="entry-sets">${sets}<span class="meta">${escapeHtml(w.unit || 'lbs')}</span></div>
   </div>`;
 }
 
@@ -48,23 +48,22 @@ function renderDays(el, days, emptyText) {
   const names = new Map(exerciseIndex().map(e => [e.key, e.name]));
   const nameOf = w => names.get(exKey(w.exercise)) || w.exercise;
   el.innerHTML = !days.length ? `<div class="empty">${emptyText}</div>` : days.map(({ date, items }) => `
-    <details class="day" data-date="${date}"${openDays.has(el.id + ':' + date) ? ' open' : ''}>
+    <details class="day" data-date="${date}"${openDays.has(date) ? ' open' : ''}>
       <summary>
-        <div class="day-head"><strong>${escapeHtml(dayTitle(date, items))}</strong><span class="meta">${shortDate(date)}</span></div>
+        <div class="day-head"><strong>${escapeHtml(dayTitle(date, items))}</strong><span class="day-date">${shortDate(date)}</span><svg class="icon chevron"><use href="#i-chevron"/></svg></div>
         <div class="day-list">${[...new Set(items.map(nameOf))].map(escapeHtml).join(' · ')}</div>
       </summary>
-      <div class="day-body">${items.map(w => entryHtml(w, nameOf(w))).join('')}<p class="note">Highlighted sets are working sets.</p></div>
+      <div class="day-body">${items.map(w => entryHtml(w, nameOf(w))).join('')}</div>
     </details>`).join('');
 }
 
 export function renderHistory() {
   const q = exKey($('historyFilter').value), all = groupByDay(workouts);
-  renderDays($('recentList'), all.slice(0, 3), 'Nothing logged yet.');
   renderDays($('historyList'), all.filter(d => !q || d.items.some(w => exKey(w.exercise).includes(q))),
     workouts.length ? 'No matching workouts.' : 'Nothing logged yet.');
 }
 
-// Edit / delete buttons and open/closed days, for both lists.
+// Edit / delete buttons and open/closed days.
 function onListClick(e) {
   const edit = e.target.closest('[data-edit]'), del = e.target.closest('[data-delete]');
   if (edit) openEntryEditor(edit.dataset.edit);
@@ -76,8 +75,7 @@ function onListClick(e) {
 function onDayToggle(e) {
   const d = e.target;
   if (!d.matches?.('details.day')) return;
-  const key = e.currentTarget.id + ':' + d.dataset.date;
-  if (d.open) openDays.add(key); else openDays.delete(key);
+  if (d.open) openDays.add(d.dataset.date); else openDays.delete(d.dataset.date);
 }
 
 /* ---------- Editing a past entry ---------- */
@@ -104,7 +102,7 @@ function onEntrySetsClick(e) {
   if (btn.classList.contains('remove-set')) { row.remove(); numberEntrySets(); }
 }
 
-function openEntryEditor(id) {
+export function openEntryEditor(id) {
   const w = workouts.find(x => x.id === id);
   if (!w) return;
   editingId = id;
@@ -149,10 +147,8 @@ function deleteEntryFromEditor() {
 }
 
 export function initHistory() {
-  ['recentList', 'historyList'].forEach(id => {
-    $(id).addEventListener('click', onListClick);
-    $(id).addEventListener('toggle', onDayToggle, true); // toggle doesn't bubble
-  });
+  $('historyList').addEventListener('click', onListClick);
+  $('historyList').addEventListener('toggle', onDayToggle, true); // toggle doesn't bubble
   $('historyFilter').addEventListener('input', renderHistory);
   $('entrySets').addEventListener('click', onEntrySetsClick);
   $('entryAddSet').addEventListener('click', () => {
