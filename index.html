@@ -61,17 +61,16 @@
 
       <div class="setrow header"><span>SET</span><span id="weightHeader">LBS</span><span>REPS</span><span></span></div>
       <div id="sets"></div>
-      <div class="actions">
-        <button class="secondary" id="addSet" type="button">+ Add set</button>
-        <button class="secondary" id="discardExercise" type="button">Discard</button>
+      <div class="controls-row">
+        <button class="discard-btn" id="discardExercise" type="button">× <span>Discard</span></button>
+        <label class="doms-card" for="soreCheck"><span>Felt sore / DOMS</span><span class="switch"><input type="checkbox" id="soreCheck"><span></span></span></label>
       </div>
-      <div class="check-row">
-        <input type="checkbox" id="soreCheck">
-        <label for="soreCheck">Felt sore (DOMS)</label>
+      <div class="action-row">
+        <button class="btn-secondary" id="addSet" type="button">＋ Add set</button>
+        <button class="btn-primary" id="saveExercise" type="button">Save exercise</button>
       </div>
-      <button class="primary" id="saveExercise" type="button">Save exercise</button>
     </div>
-    <div class="card"><h2>Recent</h2><div id="recentList"></div></div>
+    <div class="card recent-card"><h2>Recent activity</h2><div id="recentList"></div></div>
   </section>
 
   <!-- ===== History ===== -->
