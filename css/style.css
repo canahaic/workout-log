@@ -306,7 +306,7 @@ header{align-items:center;margin:8px 2px 18px}header h1{font-size:21px;font-weig
 .setrow:not(.header).is-working{border-color:var(--accent-line);box-shadow:0 0 18px rgba(142,227,176,.055)}
 .metric-col{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-width:0;min-height:54px}
 .metric-value-wrap{display:flex;align-items:baseline;gap:4px;max-width:100%;white-space:nowrap}
-.metric-input{width:clamp(3ch,6ch,6ch);min-width:0;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:var(--text);font-size:clamp(21px,5.7vw,25px);font-weight:750;letter-spacing:-.045em;font-variant-numeric:tabular-nums;text-align:left}
+.metric-input{width:clamp(3ch,6ch,6ch);min-width:0;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:var(--text);font-size:clamp(25,6.5vw,30px);font-weight:750;letter-spacing:-.045em;font-variant-numeric:tabular-nums;text-align:left}
 .metric-input:focus{outline:none;color:var(--accent)}.metric-unit{font-size:12px;font-weight:650;color:var(--text)}
 .set-reps-col .metric-input{width:3ch}.set-reps-col .metric-unit{font-size:13px}
 .nudge-capsule {
@@ -317,7 +317,7 @@ header{align-items:center;margin:8px 2px 18px}header h1{font-size:21px;font-weig
   transform: translateX(-50%);
 
   /* Position capsule across the bottom card border */
-  bottom: -80px;
+  bottom: -70px;
 
   z-index: 3;
   display: inline-flex;
