@@ -58,8 +58,9 @@ function deleteAll() {
 const isVisible = view => !document.querySelector(`[data-view="${view}"]`).classList.contains('hidden');
 
 function setMenu(open) {
-  $('menu').classList.toggle('hidden', !open);
-  $('menuBtn').setAttribute('aria-expanded', String(open));
+  // Navigation stays visible as a persistent tab bar.
+  $('menu').classList.remove('hidden');
+  $('menuBtn').setAttribute('aria-expanded', 'true');
 }
 function show(view) {
   document.querySelectorAll('[data-view]').forEach(s => s.classList.toggle('hidden', s.dataset.view !== view));
