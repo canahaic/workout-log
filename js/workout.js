@@ -118,7 +118,7 @@ function currentSets() {
 // Everything derived from the set rows is recomputed here, so adding,
 // removing or editing a set can never leave stale numbering or hints behind.
 function refreshSets() {
-  setRows().forEach((row, i) => { row.querySelector('.setnum').textContent = i + 1; });
+  setRows().forEach((row, i) => { row.querySelector('.setnum').textContent = i + 1; row.dataset.setNumber = i + 1; });
   updateSetFeedback();
   updateEstimateAndHints();
   updateCountdown();
