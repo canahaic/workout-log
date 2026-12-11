@@ -1,7 +1,7 @@
 
 // Change this version whenever you publish an app update.
-const CACHE_NAME = 'workout-log-v9';
-const APP_FILES = ['./', './index.html', './manifest.json'];
+const CACHE_NAME = 'workout-log-v10';
+const APP_FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
