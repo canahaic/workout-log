@@ -14,6 +14,7 @@ function estimateOneRm(weight, reps, formula = settings.formula) {
   }
   return weight * (1 + reps / 30); // Epley
 }
+
 function bestEstimate(sets) {
   const values = sets.map(s => estimateOneRm(s.weight, s.reps)).filter(v => v !== null && Number.isFinite(v));
   return values.length ? Math.max(...values) : null;
@@ -22,9 +23,6 @@ function bestEstimate(sets) {
 /* =====================================================================
    Logged exercises
    ===================================================================== */
-// One entry per logged exercise regardless of letter case. The display name is
-// the spelling from the most recent non-deload session, and entries are ordered
-// by most recent non-deload session (exercises only ever deloaded go last).
 function exerciseIndex() {
   const map = new Map();
   [...workouts].sort(sortNewest).forEach((w, i) => {
@@ -37,11 +35,11 @@ function exerciseIndex() {
   });
   return [...map.values()].sort((a, b) => a.rank - b.rank);
 }
+
 function findExercise(name) { return exerciseIndex().find(e => e.key === exKey(name)) || null; }
 function sessionsFor(name) { return workouts.filter(w => exKey(w.exercise) === exKey(name)).sort(sortNewest); }
 function latestRegular(name) { return sessionsFor(name).find(w => !w.isDeload) || null; }
 
-// Logged exercises first, then your custom ones, then the rest of the library.
 function suggestionPool() {
   const pool = exerciseIndex().map(e => ({ key: e.key, name: e.name }));
   const seen = new Set(pool.map(e => e.key));
@@ -51,7 +49,6 @@ function suggestionPool() {
   return pool;
 }
 
-// Two consecutive sore regular sessions since the last deload → suggest a deload.
 function needsDeload(name) {
   const sessions = sessionsFor(name);
   if (!sessions.length || sessions[0].isDeload) return false;
@@ -62,27 +59,17 @@ function needsDeload(name) {
 
 /* =====================================================================
    Muscle progression & recovery
-   ---------------------------------------------------------------------
-   Both trackers work per primary muscle and per session day: every day on
-   which any exercise with that muscle as a primary was logged is one
-   session, however many of those exercises were done that day.
    ===================================================================== */
-const SESSION_REGRESSION = 0.025; // a 2.5% drop in best estimated 1RM counts as a dip
+const SESSION_REGRESSION = 0.025;
 
 function primaryOf(name) { const p = profileFor(name); return hasMuscles(p) ? p.primary : []; }
 
-// Sets that show performance: the working sets if any were tagged, otherwise all.
 function judgedSets(w) {
   const sets = (w.sets || []).filter(s => Number(s.reps) > 0);
   const working = sets.filter(s => s.working);
   return working.length ? working : sets;
 }
 
-// One exercise entry vs. the previous regular session of the same exercise.
-// 'improved': heavier or more reps without giving anything back, or a higher
-//             estimated 1RM.
-// 'regressed': no improvement, and a set slipped or the estimate dropped.
-// 'same': neither.
 function compareToPrevious(prev, cur) {
   const eps = 1e-6;
   const ps = judgedSets(prev).map(s => ({ weight: convertWeight(Number(s.weight), prev.unit || 'lbs', cur.unit || 'lbs'), reps: Number(s.reps) }));
@@ -102,9 +89,8 @@ function compareToPrevious(prev, cur) {
   return 'same';
 }
 
-// Shared lookups for one analysis pass.
 function analysisContext() {
-  const ordered = [...workouts].sort((a, b) => -sortNewest(a, b)); // oldest first
+  const ordered = [...workouts].sort((a, b) => -sortNewest(a, b));
   const byExercise = new Map(), prevOf = new Map();
   ordered.forEach(w => {
     if (w.isDeload) return;
@@ -116,7 +102,6 @@ function analysisContext() {
   return { ordered, byExercise, prevOf };
 }
 
-// Session days for one muscle, oldest first.
 function muscleDays(muscle, ctx) {
   const days = new Map();
   ctx.ordered.forEach(w => {
@@ -127,9 +112,6 @@ function muscleDays(muscle, ctx) {
   return [...days].map(([date, items]) => ({ date, items }));
 }
 
-// The progression most likely to set a new best among the muscle's recent
-// exercises: one more rep on the top set, or — once the top set reaches 12
-// reps — one weight step with two fewer reps (double progression).
 function pickProgression(days, ctx) {
   const keys = new Set();
   days.slice(-4).forEach(d => d.items.forEach(w => { if (!w.isDeload) keys.add(exKey(w.exercise)); }));
@@ -164,9 +146,6 @@ function analyzeMuscle(muscle, ctx = analysisContext()) {
   const days = muscleDays(muscle, ctx);
   if (!days.length) return null;
 
-  // Progress: consecutive most-recent regular sessions with no genuine
-  // improvement in any of the muscle's exercises. Deload days and days with
-  // only first-time exercises are skipped (nothing to compare against).
   let stalled = 0, latest = null;
   for (let i = days.length - 1; i >= 0; i--) {
     const results = days[i].items.filter(w => !w.isDeload)
@@ -179,8 +158,6 @@ function analyzeMuscle(muscle, ctx = analysisContext()) {
     stalled++;
   }
 
-  // Soreness: one observation per session (sore if any of the muscle's
-  // exercises that day was marked sore). A deload session resets it.
   const sinceDeload = [];
   for (let i = days.length - 1; i >= 0; i--) {
     if (days[i].items.some(w => w.isDeload)) break;
@@ -192,8 +169,6 @@ function analyzeMuscle(muscle, ctx = analysisContext()) {
   const deloadReason = soreStreak >= settings.soreThreshold ? `sore ${soreStreak} sessions in a row`
     : recent.length >= 4 && soreRecent >= 3 ? `sore in ${soreRecent} of the last ${recent.length} sessions` : '';
 
-  // Don't push progression through fatigue: a needed deload, soreness last
-  // session, or a performance dip last session means hold instead.
   const fatigue = deloadReason ? 'needs a deload'
     : sinceDeload[0] ? 'was sore last session'
     : latest === 'regressed' ? 'dipped last session' : '';
@@ -221,9 +196,26 @@ function recoveryStatus(a) {
 function cap(s) { return s[0].toUpperCase() + s.slice(1); }
 
 function renderRecovery() {
+  const listEl = $('weeklyVolumeList');
+  const statusBox = $('deloadStatusBox');
   const order = { alert: 0, warn: 1, muted: 2, good: 3 };
   const rows = analyzeAll().map(a => ({ a, s: recoveryStatus(a) }))
     .sort((x, y) => order[x.s.tone] - order[y.s.tone] || MUSCLE_IDS.indexOf(x.a.muscle) - MUSCLE_IDS.indexOf(y.a.muscle));
-  $('recoveryList').innerHTML = !rows.length ? '<div class="empty">Log a few sessions to see how each muscle is progressing.</div>'
-    : rows.map(({ a, s }) => `<div class="rec-row"><div><strong>${a.label}</strong><small>${escapeHtml(s.text)}</small></div><span class="rec-pill ${s.tone}">${s.pill}</span></div>`).join('');
+
+  if (statusBox) {
+    const needDeload = rows.filter(r => r.s.tone === 'alert').map(r => r.a.label);
+    statusBox.textContent = needDeload.length
+      ? `Deload recommended for: ${needDeload.join(', ')}.`
+      : rows.length ? 'Recovery & fatigue look balanced across tracked muscles.' : 'Log sessions to track recovery and deload status.';
+  }
+
+  if (!listEl) return;
+const { counts } = weeklyVolume();
+listEl.innerHTML = !rows.length
+? 'Log a few sessions to see muscle recovery & weekly volume.'
+: rows.map(({ a, s }) => {
+const setsDone = fmtSets(counts[a.muscle] || 0);
+const pillColor = s.tone === 'alert' ? 'var(--danger)' : s.tone === 'warn' ? 'var(--warn)' : s.tone === 'good' ? 'var(--accent)' : 'var(--muted)';
+return <div class="volume-row" style="flex-direction:column;align-items:stretch;gap:4px"> <div style="display:flex;justify-content:space-between;align-items:center"> <strong>${a.label} <span class="muted-text" style="font-weight:400">· ${setsDone} sets / 7d</span></strong> <span class="badge" style="color:${pillColor};border-color:${pillColor}">${s.pill}</span> </div> <div class="muted-text">${escapeHtml(s.text)}</div> </div>;
+}).join('');
 }
