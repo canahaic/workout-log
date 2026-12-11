@@ -205,10 +205,25 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .bar span { display: block; height: 100%; background: var(--accent); border-radius: 6px; transition: width .3s; }
 .goal-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 4px; }
 .link-btn { background: transparent; color: var(--accent); padding: 6px 0; font-size: 13px; font-weight: 600; }
-.ex-row { display: block; width: 100%; text-align: left; background: transparent; color: var(--text); padding: 10px 0; border-top: 1px solid var(--line); border-radius: 0; font-weight: 500; }
+.ex-row { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
 .ex-title + .ex-row { border-top: 0; }
-.ex-row small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 1px; }
-.ex-row .tag { font-size: 10px; color: var(--accent); border: 1px solid var(--accent-line); border-radius: 20px; padding: 1px 6px; margin-left: 6px; font-weight: 600; }
+.ex-main { flex: 1; min-width: 0; text-align: left; background: transparent; color: var(--text); padding: 10px 0; border-radius: 0; font-weight: 500; }
+.ex-main small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 1px; }
+.ex-link { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; color: var(--muted); text-decoration: none; border: 1px solid var(--line); }
+.ex-link:hover, .ex-link:focus-visible { color: var(--accent); border-color: var(--accent-line); }
+.ex-name { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.ex-name:hover, .ex-name:focus-visible { color: var(--accent); text-decoration-color: var(--accent); }
+.exrx-link { flex: none; font-size: 12px; color: var(--accent); text-decoration: none; white-space: nowrap; }
+.entry-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.entry-btn { padding: 4px 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
+.entry-btn:hover { color: var(--accent); }
+.danger-link { color: var(--danger); }
+.dialog-links { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; }
+.entry-grid { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
+.entry-set { display: grid; grid-template-columns: 22px 1fr 1fr 40px 30px; gap: 6px; align-items: center; margin: 6px 0; }
+.entry-set input { padding: 9px 6px; text-align: center; }
+.entry-set .work-toggle { padding: 6px 0; }
+.ex-main .tag { font-size: 10px; color: var(--accent); border: 1px solid var(--accent-line); border-radius: 20px; padding: 1px 6px; margin-left: 6px; font-weight: 600; }
 .ex-section + .ex-section { margin-top: 14px; }
 .ex-title { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 4px 0 2px; }
 #exerciseList { max-height: 60vh; overflow: auto; }
@@ -297,6 +312,7 @@ dialog h2 { margin-bottom: 4px; }
       <div class="ex-meta">
         <button id="musclesBtn" class="muscles-btn unset" type="button" aria-label="Edit muscles worked"></button>
         <span id="lastEntry" class="meta"></span>
+        <a id="exrxLink" class="exrx-link hidden" target="_blank" rel="noopener">ExRx ↗</a>
       </div>
       <div id="groupCountdown" class="countdown hidden"></div>
       <div id="progressTip" class="tip hidden" aria-live="polite"></div>
@@ -435,14 +451,49 @@ dialog h2 { margin-bottom: 4px; }
 </main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <dialog id="exerciseDialog" aria-labelledby="dialogTitle">
-  <h2 id="dialogTitle">Muscles worked</h2>
-  <div id="dialogNameWrap" class="field" style="margin-top:10px"><input id="dialogName" placeholder="Exercise name" aria-label="Exercise name" autocomplete="off"></div>
-  <p class="meta">Tap a muscle: <strong style="color:var(--accent)">primary</strong> (1 set, up to 2) → secondary (½ set) → off.</p>
+  <h2 id="dialogTitle">Edit exercise</h2>
+  <div class="field" style="margin-top:12px">
+    <label for="dialogName">Name</label>
+    <input id="dialogName" placeholder="Exercise name" autocomplete="off">
+    <div id="dialogRenameNote" class="note hidden"></div>
+  </div>
+  <label>Muscles worked</label>
+  <p class="meta" style="margin:0">Tap a muscle: <strong style="color:var(--accent)">primary</strong> (1 set, up to 2) → secondary (½ set) → off.</p>
   <div id="muscleGrid" class="muscle-grid"></div>
-  <button type="button" class="link-btn hidden" id="dialogReset">Reset to default</button>
+  <div class="field" style="margin-top:12px">
+    <label for="dialogUrl">ExRx link <span style="font-weight:400">(optional)</span></label>
+    <input id="dialogUrl" type="url" inputmode="url" placeholder="https://exrx.net/WeightExercises/..." autocomplete="off">
+    <div class="note" id="dialogUrlNote"></div>
+  </div>
+  <div class="dialog-links">
+    <button type="button" class="link-btn hidden" id="dialogReset">Reset to default</button>
+    <button type="button" class="link-btn danger-link hidden" id="dialogDelete">Delete exercise</button>
+  </div>
   <div class="dialog-actions">
     <button type="button" class="secondary" id="dialogCancel">Cancel</button>
     <button type="button" class="primary" id="dialogSave">Save</button>
+  </div>
+</dialog>
+<dialog id="entryDialog" aria-labelledby="entryTitle">
+  <h2 id="entryTitle">Edit entry</h2>
+  <div class="field" style="margin-top:12px">
+    <label for="entryName">Exercise</label>
+    <input id="entryName" autocomplete="off" list="entryNames">
+    <datalist id="entryNames"></datalist>
+  </div>
+  <div class="entry-grid">
+    <div class="field"><label for="entryDate">Date</label><input id="entryDate" type="date"></div>
+    <div class="field"><label for="entryUnit">Unit</label><select id="entryUnit"><option value="lbs">lbs</option><option value="kg">kg</option></select></div>
+  </div>
+  <label>Sets</label>
+  <div id="entrySets"></div>
+  <button type="button" class="link-btn" id="entryAddSet">+ Add set</button>
+  <div class="check-row" style="margin:10px 0 0"><input type="checkbox" id="entrySore"><label for="entrySore">Felt sore</label></div>
+  <div class="check-row" style="margin:8px 0 0"><input type="checkbox" id="entryDeload"><label for="entryDeload">Deload session</label></div>
+  <div class="dialog-links"><button type="button" class="link-btn danger-link" id="entryDelete">Delete entry</button></div>
+  <div class="dialog-actions">
+    <button type="button" class="secondary" id="entryCancel">Cancel</button>
+    <button type="button" class="primary" id="entrySave">Save</button>
   </div>
 </dialog>
 
@@ -483,74 +534,75 @@ const muscleLabel = id => (MUSCLES.find(([m]) => m === id) || [, id])[1];
 const muscleRegion = id => (MUSCLES.find(([m]) => m === id) || [, , ''])[2];
 
 // Built-in exercise library: [names (first is the display name, rest are
-// aliases), primary muscles, secondary muscles]. Assignments follow the
-// muscles each lift loads most (EMG and training studies); every one can be
-// changed in Settings → Exercises.
+// aliases), primary muscles, secondary muscles, ExRx.net page]. Assignments
+// follow the muscles each lift loads most (EMG and training studies); every
+// one can be changed in Settings → Exercises. ExRx paths are under
+// https://exrx.net/WeightExercises/; entries without one link to a site search.
 const LIBRARY = [
   // Chest
-  [['Bench Press', 'Barbell Bench Press', 'Flat Bench Press', 'Flat Bench'], ['chest'], ['fdelt', 'triceps']],
-  [['Incline Bench Press', 'Incline Barbell Press'], ['chest'], ['fdelt', 'triceps']],
-  [['Decline Bench Press'], ['chest'], ['triceps']],
-  [['Dumbbell Bench Press', 'DB Bench Press'], ['chest'], ['fdelt', 'triceps']],
-  [['Incline Dumbbell Press', 'Incline DB Press'], ['chest'], ['fdelt', 'triceps']],
-  [['Machine Chest Press', 'Chest Press'], ['chest'], ['fdelt', 'triceps']],
-  [['Push-Up', 'Pushup', 'Push Up'], ['chest'], ['fdelt', 'triceps']],
-  [['Dips', 'Dip', 'Chest Dip'], ['chest', 'triceps'], ['fdelt']],
-  [['Cable Fly', 'Cable Crossover', 'Dumbbell Fly', 'Chest Fly'], ['chest'], ['fdelt']],
-  [['Pec Deck', 'Machine Fly'], ['chest'], ['fdelt']],
+  [['Bench Press', 'Barbell Bench Press', 'Flat Bench Press', 'Flat Bench'], ['chest'], ['fdelt', 'triceps'], 'PectoralSternal/BBBenchPress'],
+  [['Incline Bench Press', 'Incline Barbell Press'], ['chest'], ['fdelt', 'triceps'], 'PectoralClavicular/BBInclineBenchPress'],
+  [['Decline Bench Press'], ['chest'], ['triceps'], 'PectoralSternal/BBDeclineBenchPress'],
+  [['Dumbbell Bench Press', 'DB Bench Press'], ['chest'], ['fdelt', 'triceps'], 'PectoralSternal/DBBenchPress'],
+  [['Incline Dumbbell Press', 'Incline DB Press'], ['chest'], ['fdelt', 'triceps'], 'PectoralClavicular/DBInclineBenchPress'],
+  [['Machine Chest Press', 'Chest Press'], ['chest'], ['fdelt', 'triceps'], 'PectoralSternal/LVChestPress'],
+  [['Push-Up', 'Pushup', 'Push Up'], ['chest'], ['fdelt', 'triceps'], 'PectoralSternal/BWPushup'],
+  [['Dips', 'Dip', 'Chest Dip'], ['chest', 'triceps'], ['fdelt'], 'PectoralSternal/BWChestDip'],
+  [['Cable Fly', 'Cable Crossover', 'Dumbbell Fly', 'Chest Fly'], ['chest'], ['fdelt'], 'PectoralSternal/CBStandingFly'],
+  [['Pec Deck', 'Machine Fly'], ['chest'], ['fdelt'], 'PectoralSternal/LVPecDeckFly'],
   // Shoulders
-  [['Overhead Press', 'OHP', 'Military Press', 'Standing Press', 'Barbell Overhead Press'], ['fdelt'], ['sdelt', 'triceps']],
-  [['Dumbbell Shoulder Press', 'Seated Dumbbell Press', 'DB Shoulder Press', 'Shoulder Press'], ['fdelt'], ['sdelt', 'triceps']],
-  [['Arnold Press'], ['fdelt'], ['sdelt', 'triceps']],
-  [['Lateral Raise', 'Dumbbell Lateral Raise', 'Side Raise', 'Cable Lateral Raise'], ['sdelt'], []],
-  [['Front Raise'], ['fdelt'], []],
-  [['Upright Row'], ['sdelt'], ['uback']],
-  [['Rear Delt Fly', 'Reverse Fly', 'Reverse Pec Deck'], ['rdelt'], ['uback']],
+  [['Overhead Press', 'OHP', 'Military Press', 'Standing Press', 'Barbell Overhead Press'], ['fdelt'], ['sdelt', 'triceps'], 'DeltoidAnterior/BBMilitaryPress'],
+  [['Dumbbell Shoulder Press', 'Seated Dumbbell Press', 'DB Shoulder Press', 'Shoulder Press'], ['fdelt'], ['sdelt', 'triceps'], 'DeltoidAnterior/DBShoulderPress'],
+  [['Arnold Press'], ['fdelt'], ['sdelt', 'triceps'], 'DeltoidAnterior/DBArnoldPress'],
+  [['Lateral Raise', 'Dumbbell Lateral Raise', 'Side Raise', 'Cable Lateral Raise'], ['sdelt'], [], 'DeltoidLateral/DBLateralRaise'],
+  [['Front Raise'], ['fdelt'], [], 'DeltoidAnterior/DBFrontRaise'],
+  [['Upright Row'], ['sdelt'], ['uback'], 'DeltoidLateral/DBUprightRow'],
+  [['Rear Delt Fly', 'Reverse Fly', 'Reverse Pec Deck'], ['rdelt'], ['uback'], 'DeltoidPosterior/DBRearLateralRaise'],
   [['Face Pull'], ['rdelt'], ['uback']],
   // Back
-  [['Pull-Up', 'Pullup', 'Pull Up'], ['lats'], ['biceps', 'uback']],
-  [['Chin-Up', 'Chinup', 'Chin Up'], ['lats'], ['biceps', 'uback']],
-  [['Lat Pulldown', 'Lat Pull Down', 'Pulldown'], ['lats'], ['biceps', 'uback']],
-  [['Straight-Arm Pulldown', 'Straight Arm Pulldown'], ['lats'], []],
-  [['Barbell Row', 'Bent-Over Row', 'Bent Over Row', 'Pendlay Row'], ['uback', 'lats'], ['rdelt', 'biceps']],
-  [['Dumbbell Row', 'One-Arm Dumbbell Row', 'DB Row'], ['lats', 'uback'], ['rdelt', 'biceps']],
-  [['Seated Cable Row', 'Cable Row'], ['uback', 'lats'], ['rdelt', 'biceps']],
-  [['Chest-Supported Row', 'T-Bar Row', 'Machine Row'], ['uback', 'lats'], ['rdelt', 'biceps']],
-  [['Shrug', 'Barbell Shrug', 'Dumbbell Shrug'], ['uback'], ['forearms']],
-  [['Deadlift', 'Conventional Deadlift'], ['glutes', 'hams'], ['quads', 'uback', 'forearms']],
-  [['Sumo Deadlift'], ['glutes', 'quads'], ['hams', 'uback', 'forearms']],
+  [['Pull-Up', 'Pullup', 'Pull Up'], ['lats'], ['biceps', 'uback'], 'LatissimusDorsi/BWPullup'],
+  [['Chin-Up', 'Chinup', 'Chin Up'], ['lats'], ['biceps', 'uback'], 'LatissimusDorsi/BWUnderhandChinup'],
+  [['Lat Pulldown', 'Lat Pull Down', 'Pulldown'], ['lats'], ['biceps', 'uback'], 'LatissimusDorsi/CBFrontPulldown'],
+  [['Straight-Arm Pulldown', 'Straight Arm Pulldown'], ['lats'], [], 'LatissimusDorsi/CBBentoverPullover'],
+  [['Barbell Row', 'Bent-Over Row', 'Bent Over Row', 'Pendlay Row'], ['uback', 'lats'], ['rdelt', 'biceps'], 'BackGeneral/BBBentOverRow'],
+  [['Dumbbell Row', 'One-Arm Dumbbell Row', 'DB Row'], ['lats', 'uback'], ['rdelt', 'biceps'], 'BackGeneral/DBBentOverRow'],
+  [['Seated Cable Row', 'Cable Row'], ['uback', 'lats'], ['rdelt', 'biceps'], 'BackGeneral/CBSeatedRow'],
+  [['Chest-Supported Row', 'T-Bar Row', 'Machine Row'], ['uback', 'lats'], ['rdelt', 'biceps'], 'BackGeneral/LVTBarRow'],
+  [['Shrug', 'Barbell Shrug', 'Dumbbell Shrug'], ['uback'], ['forearms'], 'TrapeziusUpper/BBShrug'],
+  [['Deadlift', 'Conventional Deadlift'], ['glutes', 'hams'], ['quads', 'uback', 'forearms'], 'GluteusMaximus/BBDeadlift'],
+  [['Sumo Deadlift'], ['glutes', 'quads'], ['hams', 'uback', 'forearms'], 'ErectorSpinae/BBSumoDeadlift'],
   // Arms
-  [['Barbell Curl', 'EZ-Bar Curl', 'EZ Bar Curl'], ['biceps'], ['forearms']],
-  [['Dumbbell Curl', 'Bicep Curl', 'Biceps Curl', 'Incline Dumbbell Curl'], ['biceps'], ['forearms']],
-  [['Hammer Curl'], ['biceps'], ['forearms']],
-  [['Preacher Curl'], ['biceps'], []],
-  [['Cable Curl'], ['biceps'], []],
-  [['Tricep Pushdown', 'Triceps Pushdown', 'Cable Pushdown', 'Rope Pushdown'], ['triceps'], []],
-  [['Skull Crusher', 'Lying Triceps Extension'], ['triceps'], []],
-  [['Overhead Tricep Extension', 'Overhead Triceps Extension'], ['triceps'], []],
-  [['Close-Grip Bench Press', 'Close Grip Bench'], ['triceps', 'chest'], ['fdelt']],
-  [['Wrist Curl'], ['forearms'], []],
-  [['Reverse Curl'], ['forearms'], ['biceps']],
+  [['Barbell Curl', 'EZ-Bar Curl', 'EZ Bar Curl'], ['biceps'], ['forearms'], 'Biceps/BBCurl'],
+  [['Dumbbell Curl', 'Bicep Curl', 'Biceps Curl', 'Incline Dumbbell Curl'], ['biceps'], ['forearms'], 'Biceps/DBCurl'],
+  [['Hammer Curl'], ['biceps'], ['forearms'], 'Brachioradialis/DBHammerCurl'],
+  [['Preacher Curl'], ['biceps'], [], 'Brachialis/BBPreacherCurl'],
+  [['Cable Curl'], ['biceps'], [], 'Biceps/CBCurl'],
+  [['Tricep Pushdown', 'Triceps Pushdown', 'Cable Pushdown', 'Rope Pushdown'], ['triceps'], [], 'Triceps/CBPushdown'],
+  [['Skull Crusher', 'Lying Triceps Extension'], ['triceps'], [], 'Triceps/BBLyingTriExtSC'],
+  [['Overhead Tricep Extension', 'Overhead Triceps Extension'], ['triceps'], [], 'Triceps/CBTriExt'],
+  [['Close-Grip Bench Press', 'Close Grip Bench'], ['triceps', 'chest'], ['fdelt'], 'Triceps/BBCloseGripBenchPress'],
+  [['Wrist Curl'], ['forearms'], [], 'WristFlexors/BBWristCurl'],
+  [['Reverse Curl'], ['forearms'], ['biceps'], 'Brachioradialis/BBReverseCurl'],
   // Legs
-  [['Squat', 'Back Squat', 'Barbell Squat'], ['quads', 'glutes'], []],
-  [['Front Squat'], ['quads'], ['glutes', 'abs']],
-  [['Hack Squat'], ['quads'], ['glutes']],
-  [['Leg Press'], ['quads'], ['glutes']],
-  [['Bulgarian Split Squat', 'Split Squat'], ['quads', 'glutes'], []],
-  [['Lunge', 'Walking Lunge', 'Lunges'], ['quads', 'glutes'], []],
-  [['Leg Extension'], ['quads'], []],
-  [['Romanian Deadlift', 'RDL', 'Stiff-Leg Deadlift'], ['hams', 'glutes'], ['uback', 'forearms']],
-  [['Good Morning'], ['hams'], ['glutes']],
-  [['Leg Curl', 'Lying Leg Curl', 'Seated Leg Curl', 'Hamstring Curl'], ['hams'], []],
-  [['Hip Thrust', 'Barbell Hip Thrust'], ['glutes'], ['hams']],
+  [['Squat', 'Back Squat', 'Barbell Squat'], ['quads', 'glutes'], [], 'Quadriceps/BBSquat'],
+  [['Front Squat'], ['quads'], ['glutes', 'abs'], 'Quadriceps/BBFrontSquat'],
+  [['Hack Squat'], ['quads'], ['glutes'], 'Quadriceps/SLHackSquat'],
+  [['Leg Press'], ['quads'], ['glutes'], 'Quadriceps/SL45LegPress'],
+  [['Bulgarian Split Squat', 'Split Squat'], ['quads', 'glutes'], [], 'Quadriceps/DBSingleLegSplitSquat'],
+  [['Lunge', 'Walking Lunge', 'Lunges'], ['quads', 'glutes'], [], 'Quadriceps/DBLunge'],
+  [['Leg Extension'], ['quads'], [], 'Quadriceps/LVLegExtension'],
+  [['Romanian Deadlift', 'RDL', 'Stiff-Leg Deadlift'], ['hams', 'glutes'], ['uback', 'forearms'], 'OlympicLifts/RomanianDeadlift'],
+  [['Good Morning'], ['hams'], ['glutes'], 'Hamstrings/BBGoodMorning'],
+  [['Leg Curl', 'Lying Leg Curl', 'Seated Leg Curl', 'Hamstring Curl'], ['hams'], [], 'Hamstrings/LVLyingLegCurl'],
+  [['Hip Thrust', 'Barbell Hip Thrust'], ['glutes'], ['hams'], 'GluteusMaximus/BBHipThrust'],
   [['Glute Bridge'], ['glutes'], ['hams']],
-  [['Calf Raise', 'Standing Calf Raise', 'Seated Calf Raise'], ['calves'], []],
+  [['Calf Raise', 'Standing Calf Raise', 'Seated Calf Raise'], ['calves'], [], 'Gastrocnemius/BBStandingCalfRaise'],
   // Abs
-  [['Hanging Leg Raise', 'Leg Raise'], ['abs'], []],
-  [['Cable Crunch'], ['abs'], []],
-  [['Crunch', 'Sit-Up', 'Situp'], ['abs'], []],
+  [['Hanging Leg Raise', 'Leg Raise'], ['abs'], [], 'HipFlexors/BWHangingLegRaiseAbStrap'],
+  [['Cable Crunch'], ['abs'], [], 'RectusAbdominis/CBKneelingCrunch'],
+  [['Crunch', 'Sit-Up', 'Situp'], ['abs'], [], 'RectusAbdominis/BWCrunch'],
   [['Ab Wheel Rollout', 'Ab Wheel'], ['abs'], []],
-  [['Plank'], ['abs'], []],
+  [['Plank'], ['abs'], [], 'RectusAbdominis/BWFrontPlank'],
 ];
 
 // Settings written by the previous six-group version are converted on load.
@@ -626,18 +678,26 @@ function celebrate(message) {
 /* =====================================================================
    Exercise library & muscle profiles
    ===================================================================== */
-const libraryIndex = new Map();   // exKey(any alias) → { name, primary, secondary }
-LIBRARY.forEach(([names, primary, secondary]) => {
-  const entry = { name: names[0], primary, secondary };
+const EXRX_BASE = 'https://exrx.net/WeightExercises/';
+const libraryIndex = new Map();   // exKey(any alias) → { name, primary, secondary, url }
+LIBRARY.forEach(([names, primary, secondary, path]) => {
+  const entry = { name: names[0], primary, secondary, url: path ? EXRX_BASE + path : '' };
   names.forEach(n => libraryIndex.set(exKey(n), entry));
 });
 const libraryDefault = name => libraryIndex.get(exKey(name)) || null;
 
 function cleanMuscles(list) { return [...new Set((Array.isArray(list) ? list : []).filter(m => MUSCLE_IDS.includes(m)))]; }
+function cleanUrl(u) {
+  u = String(u || '').trim();
+  return /^https?:\/\/\S+$/i.test(u) ? u : '';
+}
 function cleanProfile(p, name) {
   const primary = cleanMuscles(p && p.primary).slice(0, 2);
   const secondary = cleanMuscles(p && p.secondary).filter(m => !primary.includes(m));
-  return { name: String((p && p.name) || name || '').trim(), primary, secondary };
+  const profile = { name: String((p && p.name) || name || '').trim(), primary, secondary };
+  const url = cleanUrl(p && p.url);
+  if (url) profile.url = url;
+  return profile;
 }
 function sameMuscles(a, b) {
   const norm = p => [[...p.primary].sort().join(), [...p.secondary].sort().join()].join('|');
@@ -647,6 +707,16 @@ function sameMuscles(a, b) {
 function profileFor(name) {
   return settings.exercises[exKey(name)] || libraryDefault(name) || null;
 }
+// The exercise's ExRx.net page: your own link, the library's, or a site search.
+function exrxUrl(name) {
+  const own = settings.exercises[exKey(name)], lib = libraryDefault(name);
+  return (own && own.url) || (lib && lib.url) ||
+    'https://www.google.com/search?q=' + encodeURIComponent('site:exrx.net ' + String(name).trim());
+}
+function exrxLink(name, text = name, cls = 'ex-name') {
+  return `<a class="${cls}" href="${escapeHtml(exrxUrl(name))}" target="_blank" rel="noopener" title="Open ${escapeHtml(name)} on ExRx.net">${escapeHtml(text)}</a>`;
+}
+const isHidden = name => settings.hidden.includes(exKey(name));
 function hasMuscles(p) { return !!p && (p.primary.length + p.secondary.length) > 0; }
 // Text a search can match on: muscle names and the body regions they belong to.
 function muscleSearchText(p) {
@@ -705,6 +775,7 @@ function normalizeSettings(v) {
     unit: UNITS.includes(v.unit) ? v.unit : null,
     showEstimate: v.showEstimate !== false,
     theme: v.theme in THEMES ? v.theme : 'default',
+    hidden: Array.isArray(v.hidden) ? [...new Set(v.hidden.map(exKey).filter(k => libraryDefault(k)))] : [],
     stallThreshold: clampInt(v.stallThreshold, 2, 6, 3),
     soreThreshold: clampInt(v.soreThreshold, 2, 4, 2),
     goals,
@@ -782,7 +853,7 @@ function suggestionPool() {
   const seen = new Set(pool.map(e => e.key));
   const add = name => { const k = exKey(name); if (k && !seen.has(k)) { seen.add(k); pool.push({ key: k, name }); } };
   Object.values(settings.exercises).forEach(p => add(p.name));
-  LIBRARY.forEach(([names]) => add(names[0]));
+  LIBRARY.forEach(([names]) => { if (!isHidden(names[0])) add(names[0]); });
   return pool;
 }
 
@@ -1143,6 +1214,9 @@ function updateMusclesBtn() {
   btn.classList.toggle('hidden', !name);
   btn.classList.toggle('unset', !hasMuscles(p));
   btn.textContent = hasMuscles(p) ? muscleSummary(p) : '+ Set muscles';
+  const link = $('exrxLink');
+  link.classList.toggle('hidden', !name);
+  if (name) { link.href = exrxUrl(name); link.title = `Open ${name} on ExRx.net`; }
 }
 
 function updateExerciseInfo() {
@@ -1326,17 +1400,37 @@ function saveExercise() {
 /* =====================================================================
    Exercise muscle editor (dialog)
    ===================================================================== */
-const editor = { key: '', name: '', isNew: false, primary: [], secondary: [], onDone: null };
+const editor = { key: '', name: '', isNew: false, primary: [], secondary: [] };
 
-function openEditor(name, { isNew = false, onDone = null } = {}) {
+function openEditor(name, { isNew = false } = {}) {
+  name = String(name || '').trim();
+  const known = !isNew && (findExercise(name)?.name || name);
   const p = (!isNew && profileFor(name)) || { primary: [], secondary: [] };
-  Object.assign(editor, { key: exKey(name), name: name.trim(), isNew, primary: [...p.primary], secondary: [...p.secondary], onDone });
-  $('dialogTitle').textContent = isNew ? 'New exercise' : editor.name;
-  $('dialogNameWrap').classList.toggle('hidden', !isNew);
-  $('dialogName').value = isNew ? name : '';
+  Object.assign(editor, { key: exKey(name), name: known || name, isNew, primary: [...p.primary], secondary: [...p.secondary],
+    original: { primary: [...p.primary], secondary: [...p.secondary] } });
+  $('dialogTitle').textContent = isNew ? 'New exercise' : 'Edit exercise';
+  $('dialogName').value = editor.name;
+  $('dialogUrl').value = (!isNew && settings.exercises[editor.key]?.url) || '';
+  const lib = !isNew && libraryDefault(editor.key);
+  $('dialogUrlNote').textContent = lib && lib.url ? 'Leave empty to use the built-in ExRx page.' : 'Leave empty to search ExRx for this name.';
+  $('dialogDelete').classList.toggle('hidden', isNew);
+  updateRenameNote();
   renderMuscleChips();
   $('exerciseDialog').showModal();
   if (isNew) $('dialogName').focus();
+}
+function loggedCount(key) { return workouts.filter(w => exKey(w.exercise) === key).length; }
+function updateRenameNote() {
+  const note = $('dialogRenameNote'), name = $('dialogName').value.trim();
+  const n = editor.isNew ? 0 : loggedCount(editor.key);
+  let text = '';
+  if (!editor.isNew && name && name !== editor.name) {
+    const other = exKey(name) !== editor.key && (findExercise(name) || settings.exercises[exKey(name)]);
+    text = other ? `“${other.name || name}” already exists — saving will merge the two.`
+      : n ? `Renames all ${n} logged ${n === 1 ? 'entry' : 'entries'}.` : '';
+  }
+  note.textContent = text;
+  note.classList.toggle('hidden', !text);
 }
 function renderMuscleChips() {
   const lib = !editor.isNew && libraryDefault(editor.key);
@@ -1363,28 +1457,144 @@ function renderMuscleChips() {
     renderMuscleChips();
   }));
 }
+// Store a profile only where it differs from the library default.
+function storeProfile(name, primary, secondary, url) {
+  const key = exKey(name), lib = libraryDefault(key);
+  const profile = cleanProfile({ name, primary, secondary, url }, name);
+  if (lib && sameMuscles(lib, profile) && !profile.url) delete settings.exercises[key];
+  else settings.exercises[key] = profile;
+  settings.hidden = settings.hidden.filter(k => k !== key);
+}
+// Rename every logged entry of an exercise (and its muscle settings). If the
+// new name belongs to another exercise, the two are merged under it.
+function renameExercise(oldKey, newName) {
+  const newKey = exKey(newName);
+  workouts.forEach(w => { const k = exKey(w.exercise); if (k === oldKey || k === newKey) w.exercise = newName; });
+  if (newKey !== oldKey) delete settings.exercises[oldKey];
+  if (exKey(currentExercise) === oldKey) {
+    $('exerciseName').value = newName;
+    currentExercise = newName;
+  }
+}
 function saveEditor() {
-  const name = editor.isNew ? $('dialogName').value.trim() : editor.name;
+  const name = $('dialogName').value.trim();
   const key = exKey(name);
   if (!key) { alert('Give the exercise a name.'); return; }
-  const profile = cleanProfile({ name, primary: editor.primary, secondary: editor.secondary }, name);
-  const lib = libraryDefault(key);
-  if (lib && sameMuscles(lib, profile)) delete settings.exercises[key];
-  else settings.exercises[key] = profile;
+  const url = $('dialogUrl').value.trim();
+  if (url && !cleanUrl(url)) { alert('The ExRx link should start with http:// or https://'); return; }
+  let keepTarget = false;
+  if (!editor.isNew && name !== editor.name) {
+    const other = key !== editor.key && (findExercise(name) || settings.exercises[key] || (libraryDefault(key) && loggedCount(key)));
+    if (other && !confirm(`“${other.name || name}” already exists. Merge “${editor.name}” into it? All entries will use the name “${name}”.`)) return;
+    // Merging without touching the muscles keeps the existing exercise's muscles.
+    keepTarget = !!other && sameMuscles(editor.original, { primary: editor.primary, secondary: editor.secondary });
+    renameExercise(editor.key, name);
+    localStorage.setItem(WORKOUTS_KEY, JSON.stringify(workouts));
+  }
+  if (keepTarget) {
+    const target = profileFor(name);
+    storeProfile(name, target ? target.primary : [], target ? target.secondary : [], url || (settings.exercises[key] && settings.exercises[key].url));
+  } else {
+    storeProfile(name, editor.primary, editor.secondary, url);
+  }
   saveSettings();
   $('exerciseDialog').close();
-  afterExerciseChange(editor.onDone);
+  afterExerciseChange();
+  toast(editor.isNew ? `${name} added` : 'Exercise saved');
 }
 function resetEditor() {
   delete settings.exercises[editor.key];
   saveSettings();
   $('exerciseDialog').close();
-  afterExerciseChange(editor.onDone);
+  afterExerciseChange();
 }
-function afterExerciseChange(onDone) {
+// Deleting removes the exercise's logged entries and settings. A built-in
+// library exercise is hidden from the library and suggestions (restorable).
+function deleteExerciseFromEditor() {
+  const n = loggedCount(editor.key), lib = libraryDefault(editor.key);
+  const isLibraryEntry = lib && exKey(lib.name) === editor.key;
+  const msg = `Delete “${editor.name}”?` + (n ? ` This also deletes its ${n} logged ${n === 1 ? 'entry' : 'entries'} and can't be undone.` : '') +
+    (isLibraryEntry ? ' It will be hidden from the library (you can restore it).' : '');
+  if (!confirm(msg)) return;
+  workouts = workouts.filter(w => exKey(w.exercise) !== editor.key);
+  delete settings.exercises[editor.key];
+  if (isLibraryEntry && !settings.hidden.includes(editor.key)) settings.hidden.push(editor.key);
+  saveSettings();
+  if (exKey(currentExercise) === editor.key) resetLogForm();
+  $('exerciseDialog').close();
+  saveWorkouts();
+  afterExerciseChange();
+  toast(`${editor.name} deleted`);
+}
+function afterExerciseChange() {
   updateMusclesBtn();
+  updateExerciseInfo();
   renderAll();
-  if (onDone) onDone();
+}
+
+/* =====================================================================
+   Editing a past entry (dialog)
+   ===================================================================== */
+let editingId = '';
+function entrySetRow(s = {}) {
+  const row = document.createElement('div');
+  row.className = 'entry-set';
+  row.innerHTML = `<span class="setnum"></span>
+    <input class="weight-input" type="number" min="0" step="any" inputmode="decimal" aria-label="Weight" placeholder="0" value="${escapeHtml(s.weight ?? '')}">
+    <input class="reps-input" type="number" min="0" step="1" inputmode="numeric" aria-label="Reps" placeholder="0" value="${escapeHtml(s.reps ?? '')}">
+    <button type="button" class="work-toggle" aria-pressed="${!!s.working}">W</button>
+    <button type="button" class="remove-set" aria-label="Remove set">×</button>`;
+  const w = row.querySelector('.work-toggle');
+  w.addEventListener('click', () => w.setAttribute('aria-pressed', String(w.getAttribute('aria-pressed') !== 'true')));
+  row.querySelector('.remove-set').addEventListener('click', () => { row.remove(); numberEntrySets(); });
+  $('entrySets').appendChild(row);
+  numberEntrySets();
+}
+function numberEntrySets() { [...$('entrySets').children].forEach((r, i) => { r.querySelector('.setnum').textContent = i + 1; }); }
+function openEntryEditor(id) {
+  const w = workouts.find(x => x.id === id);
+  if (!w) return;
+  editingId = id;
+  $('entryName').value = findExercise(w.exercise)?.name || w.exercise;
+  $('entryNames').innerHTML = suggestionPool().map(e => `<option value="${escapeHtml(e.name)}"></option>`).join('');
+  $('entryDate').value = w.date;
+  $('entryUnit').value = w.unit === 'kg' ? 'kg' : 'lbs';
+  $('entrySore').checked = !!w.sore;
+  $('entryDeload').checked = !!w.isDeload;
+  $('entrySets').innerHTML = '';
+  (w.sets || []).forEach(s => entrySetRow(s));
+  if (!w.sets || !w.sets.length) entrySetRow();
+  $('entryDialog').showModal();
+}
+function saveEntryEditor() {
+  const w = workouts.find(x => x.id === editingId);
+  if (!w) return $('entryDialog').close();
+  const typed = $('entryName').value.trim(), date = $('entryDate').value;
+  const sets = [...$('entrySets').children].map(r => ({
+    weight: Number(r.querySelector('.weight-input').value),
+    reps: Number(r.querySelector('.reps-input').value),
+    working: r.querySelector('.work-toggle').getAttribute('aria-pressed') === 'true',
+  })).filter(s => Number.isFinite(s.weight) && s.weight >= 0 && Number.isFinite(s.reps) && s.reps > 0);
+  if (!typed) { alert('Enter an exercise name.'); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { alert('Pick a date.'); return; }
+  if (!sets.length) { alert('Keep at least one set with reps, or delete the entry instead.'); return; }
+  const known = findExercise(typed) || suggestionPool().find(e => e.key === exKey(typed));
+  Object.assign(w, {
+    exercise: known ? known.name : typed, date, unit: $('entryUnit').value, sets,
+    sore: $('entrySore').checked, isDeload: $('entryDeload').checked,
+  });
+  $('entryDialog').close();
+  saveWorkouts();
+  updateExerciseInfo();
+  toast('Entry updated');
+}
+function deleteEntryFromEditor() {
+  if (!confirm('Delete this entry? This can\'t be undone.')) return;
+  workouts = workouts.filter(w => w.id !== editingId);
+  $('entryDialog').close();
+  saveWorkouts();
+  updateExerciseInfo();
+  toast('Entry deleted');
 }
 
 /* =====================================================================
@@ -1415,8 +1625,11 @@ function entryHtml(w, name) {
   const sets = w.sets.map(s => `<span class="${s.working ? 'w' : ''}">${s.weight}×${s.reps}</span>`).join(', ');
   const badges = (w.isDeload ? '<span class="badge">DELOAD</span>' : '') + (w.sore ? '<span class="badge">SORE</span>' : '');
   return `<div class="entry">
-    <div class="entry-head"><strong>${escapeHtml(name)}${badges}</strong>
-      <button class="entry-delete" type="button" data-delete="${escapeHtml(w.id)}" aria-label="Delete ${escapeHtml(name)}">×</button></div>
+    <div class="entry-head"><strong>${exrxLink(name)}${badges}</strong>
+      <span class="entry-actions">
+        <button class="entry-btn" type="button" data-edit="${escapeHtml(w.id)}" aria-label="Edit ${escapeHtml(name)} entry">Edit</button>
+        <button class="entry-delete" type="button" data-delete="${escapeHtml(w.id)}" aria-label="Delete ${escapeHtml(name)} entry">×</button>
+      </span></div>
     <div class="entry-sets">${sets} ${escapeHtml(w.unit || 'lbs')}</div>
   </div>`;
 }
@@ -1437,6 +1650,7 @@ function renderDays(el, days, emptyText) {
   el.querySelectorAll('details').forEach(d => d.addEventListener('toggle', () => {
     if (d.open) openDays.add(d.dataset.date); else openDays.delete(d.dataset.date);
   }));
+  el.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => openEntryEditor(b.dataset.edit)));
   el.querySelectorAll('[data-delete]').forEach(b => b.addEventListener('click', () => {
     if (!confirm('Delete this exercise entry?')) return;
     workouts = workouts.filter(w => w.id !== b.dataset.delete);
@@ -1514,7 +1728,7 @@ function renderCharts() {
   $('chartList').innerHTML = all.length && !shown.length ? '<div class="empty">No exercises match.</div>' : shown.map((e, i) => {
     const latest = e.data[e.data.length - 1].value, change = latest - e.data[0].value;
     return `<div class="chart-card">
-      <div class="chart-head"><strong>${escapeHtml(e.name)}</strong><strong style="color:var(--accent)">${formatWeight(latest, u)}</strong></div>
+      <div class="chart-head"><strong>${exrxLink(e.name)}</strong><strong style="color:var(--accent)">${formatWeight(latest, u)}</strong></div>
       <div class="meta">${plural(e.data.length, 'session')} · ${change >= 0 ? '+' : ''}${round1(change).toFixed(1)} ${u} since first</div>
       <canvas data-chart="${i}" aria-label="Estimated one rep max progress for ${escapeHtml(e.name)}"></canvas>
     </div>`;
@@ -1612,23 +1826,31 @@ function setAllGoals(n) {
 function renderExerciseList() {
   const q = exKey($('exerciseFilter').value);
   const custom = new Map();
-  exerciseIndex().forEach(e => { if (!libraryDefault(e.key)) custom.set(e.key, e.name); });
+  exerciseIndex().forEach(e => { if (!libraryDefault(e.key) || exKey(libraryDefault(e.key).name) !== e.key) custom.set(e.key, e.name); });
   Object.entries(settings.exercises).forEach(([k, p]) => { if (!libraryDefault(k) && !custom.has(k)) custom.set(k, p.name || k); });
   const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' });
   const customNames = [...custom.values()].filter(n => matchesSearch(n, q)).sort(byName);
-  const libraryNames = LIBRARY.map(([names]) => names[0]).filter(n => matchesSearch(n, q)).sort(byName);
+  const libraryAll = LIBRARY.map(([names]) => names[0]);
+  const libraryNames = libraryAll.filter(n => !isHidden(n) && matchesSearch(n, q)).sort(byName);
+  const hidden = libraryAll.filter(isHidden);
 
   const row = name => {
-    const p = profileFor(name), lib = libraryDefault(name);
-    const tag = settings.exercises[exKey(name)] ? (lib ? 'edited' : 'custom') : '';
-    return `<button type="button" class="ex-row" data-name="${escapeHtml(name)}">${escapeHtml(name)}${tag ? `<span class="tag">${tag}</span>` : ''}
-      <small>${hasMuscles(p) ? escapeHtml(muscleSummary(p)) : 'No muscles set · tap to choose'}</small></button>`;
+    const p = profileFor(name), lib = libraryDefault(name), own = settings.exercises[exKey(name)];
+    const tag = own ? (lib ? 'edited' : 'custom') : (lib && exKey(lib.name) !== exKey(name) ? 'alias' : '');
+    const n = loggedCount(exKey(name));
+    return `<div class="ex-row">
+      <button type="button" class="ex-main" data-name="${escapeHtml(name)}">${escapeHtml(name)}${tag ? `<span class="tag">${tag}</span>` : ''}
+        <small>${hasMuscles(p) ? escapeHtml(muscleSummary(p)) : 'No muscles set · tap to choose'}${n ? ` · ${n} logged` : ''}</small></button>
+      ${exrxLink(name, '↗', 'ex-link')}
+    </div>`;
   };
   const section = (title, names) => names.length ? `<div class="ex-section"><div class="ex-title">${title}</div>${names.map(row).join('')}</div>` : '';
 
-  $('exerciseList').innerHTML = section('Your exercises', customNames) + section(`Library · ${libraryNames.length}`, libraryNames) ||
-    '<div class="empty">No exercises match.</div>';
-  $('exerciseList').querySelectorAll('.ex-row').forEach(b => b.addEventListener('click', () => openEditor(b.dataset.name)));
+  $('exerciseList').innerHTML = (section('Your exercises', customNames) + section(`Library · ${libraryNames.length}`, libraryNames) ||
+    '<div class="empty">No exercises match.</div>') +
+    (hidden.length && !q ? `<p class="note">${plural(hidden.length, 'library exercise')} hidden. <button type="button" class="link-btn" id="restoreHidden">Restore</button></p>` : '');
+  $('exerciseList').querySelectorAll('.ex-main').forEach(b => b.addEventListener('click', () => openEditor(b.dataset.name)));
+  $('restoreHidden')?.addEventListener('click', () => { settings.hidden = []; saveSettings(); renderExerciseList(); });
 }
 
 /* =====================================================================
@@ -1762,6 +1984,15 @@ $('goalsTen').addEventListener('click', () => setAllGoals(10));
 $('goalsOff').addEventListener('click', () => setAllGoals(0));
 $('exerciseFilter').addEventListener('input', renderExerciseList);
 $('addExercise').addEventListener('click', () => openEditor($('exerciseFilter').value, { isNew: true }));
+$('dialogName').addEventListener('input', updateRenameNote);
+$('dialogDelete').addEventListener('click', deleteExerciseFromEditor);
+$('entrySave').addEventListener('click', saveEntryEditor);
+$('entryCancel').addEventListener('click', () => $('entryDialog').close());
+$('entryDelete').addEventListener('click', deleteEntryFromEditor);
+$('entryAddSet').addEventListener('click', () => {
+  const last = $('entrySets').lastElementChild;
+  entrySetRow(last ? { weight: last.querySelector('.weight-input').value, working: last.querySelector('.work-toggle').getAttribute('aria-pressed') === 'true' } : {});
+});
 $('dialogSave').addEventListener('click', saveEditor);
 $('dialogCancel').addEventListener('click', () => $('exerciseDialog').close());
 $('dialogReset').addEventListener('click', resetEditor);

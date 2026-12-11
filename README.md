@@ -8,6 +8,9 @@ A small, phone-friendly workout tracker. It stores workout entries in the browse
 - Progressive-overload hints: a + button glows when one tap would push your estimated 1RM past your last regular session.
 - Per-muscle progress tracking: counts consecutive training days without a genuine improvement (heavier, more reps, or a higher estimated 1RM) across all of a muscle's exercises. After an adjustable number of sessions (2–6) it suggests the most promising progression (one more rep, or a weight step once you reach 12 reps), but holds off when the muscle was sore or performance dipped.
 - Per-muscle soreness tracking: one observation per training day. Suggests a deload after an adjustable sore streak (2–4 sessions) or soreness in 3 of the last 4 sessions; a deload session resets it.
+- Every exercise links to its ExRx.net page (history, 1RM graphs, the log screen and Settings → Exercises). You can set your own link per exercise.
+- Rename, merge or delete exercises in **Settings → Exercises** (renaming updates every logged entry; deleted library exercises can be restored).
+- Fix mistakes in past entries: **Edit** in History changes the exercise, date, unit, sets, working-set tags, soreness or deload flag.
 - Unfinished entries are saved as you type and restored after a refresh or crash; Discard clears them.
 - History groups the day's exercises into one workout titled with the weekday and main muscle group (e.g. "Monday - Legs"); tap a day to see sets.
 - Estimated 1RM progress graphs for every exercise, filterable by typing.
