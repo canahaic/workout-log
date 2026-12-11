@@ -19,6 +19,32 @@ A small, phone-friendly workout tracker. It stores workout entries in the browse
 - Export/import a JSON backup (workouts, muscle groups and goals).
 - Installable as a home-screen web app on supported phones.
 
+## Project structure
+The app is plain HTML, CSS and JavaScript modules: no build step, no dependencies.
+
+```
+index.html          page markup only (no inline styles or scripts)
+css/style.css       all styles, including the three themes
+sw.js               service worker: offline support and auto-update
+js/
+  theme-boot.js     applies the saved theme before first paint
+  app.js            entry point: navigation, re-rendering, start-up
+  config.js         storage keys, options, the 14 muscles, exercise library
+  util.js           small helpers (text, numbers, dates)
+  library.js        built-in library lookups, cleaning muscle settings
+  store.js          workouts + settings: load, save, change notifications
+  exercises.js      muscle profiles, search, ExRx links, rename/merge/delete
+  analysis.js       1RM math, weekly sets, stall and soreness tracking
+  ui.js             toast, celebration, progress bars
+  log.js            Log exercise screen (sets, hints, drafts, saving)
+  history.js        History / Recent activity and the past-entry editor
+  charts.js         1RM progress graphs
+  settings.js       Settings screen and the exercise editor
+  backup.js         export / import / delete all
+```
+
+Data flows one way: screens change `store.js`, which saves to the browser and notifies `app.js`, which re-renders. Because the scripts are ES modules, open the app through a web server (e.g. GitHub Pages, or `python3 -m http.server`) rather than by double-clicking `index.html`.
+
 ## Add it to your phone
 - **iPhone:** Open the published URL in Safari → Share → Add to Home Screen.
 - **Android:** Open the URL in Chrome → menu (⋮) → Add to Home screen / Install app.

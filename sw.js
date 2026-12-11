@@ -1,6 +1,5 @@
-
 // Change this version whenever you publish an app update.
-const CACHE_NAME = 'workout-log-v11';
+const CACHE_NAME = 'workout-log-v12';
 const APP_FILES = [
   './',
   './index.html',
@@ -8,14 +7,20 @@ const APP_FILES = [
   './icon-192.png',
   './icon-512.png',
   './css/style.css',
-  './js/data.js',
-  './js/core.js',
-  './js/progression.js',
-  './js/workout.js',
+  './js/theme-boot.js',
+  './js/app.js',
+  './js/config.js',
+  './js/util.js',
+  './js/library.js',
+  './js/store.js',
   './js/exercises.js',
+  './js/analysis.js',
+  './js/ui.js',
+  './js/log.js',
   './js/history.js',
-  './js/goals.js',
-  './js/backup-ui.js'
+  './js/charts.js',
+  './js/settings.js',
+  './js/backup.js',
 ];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
