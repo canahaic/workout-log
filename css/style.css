@@ -317,7 +317,7 @@ header{align-items:center;margin:8px 2px 18px}header h1{font-size:21px;font-weig
   transform: translateX(-50%);
 
   /* Position capsule across the bottom card border */
-  bottom: -59px;
+  bottom: -80px;
 
   z-index: 3;
   display: inline-flex;
