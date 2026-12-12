@@ -1,6 +1,5 @@
 // Entry point: navigation, re-rendering after data changes, start-up and
 // the service worker.
-import { $ } from './util.js';
 import { onChange, saveSettings } from './store.js';
 import { nav, toast } from './ui.js';
 import { initLog, refreshLog, showToday } from './log.js';
@@ -9,10 +8,7 @@ import { initCharts, renderCharts } from './charts.js';
 import { initSettings, renderSettings, openEditor, applyTheme } from './settings.js';
 import { initBackup } from './backup.js';
 
-let lastTab = 'train';  // where Settings goes back to
-
 function show(view) {
-  if (view !== 'settings') lastTab = view;
   nav.view = view;
   document.body.dataset.active = view;
   document.querySelectorAll('[data-view]').forEach(s => s.classList.toggle('hidden', s.dataset.view !== view));
@@ -34,8 +30,6 @@ function renderAll() {
 }
 
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
-$('openSettings').addEventListener('click', () => show('settings'));
-$('closeSettings').addEventListener('click', () => show(lastTab));
 document.addEventListener('edit-muscles', e => openEditor(e.detail));
 window.addEventListener('resize', () => { if (nav.view === 'progress') renderCharts(); });
 

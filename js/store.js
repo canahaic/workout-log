@@ -43,6 +43,10 @@ export function normalizeSettings(v) {
     stallThreshold: clampInt(v.stallThreshold, 2, 6, 3),
     soreThreshold: clampInt(v.soreThreshold, 2, 4, 2),
     restSeconds: clampInt(v.restSeconds, 0, 600, 120),
+    recentWeeks: clampInt(v.recentWeeks, 1, 26, 4),        // window for "recent best" comparisons
+    backupDays: clampInt(v.backupDays, 0, 90, 7),          // backup reminder interval, 0 = off
+    lastBackup: typeof v.lastBackup === 'string' ? v.lastBackup : '',
+    backupSnooze: typeof v.backupSnooze === 'string' ? v.backupSnooze : '',
     goals,
     exercises,
   };

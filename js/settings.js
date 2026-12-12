@@ -247,6 +247,8 @@ export function initSettings() {
     ['stallThreshold', 'stallThreshold', el => Number(el.value)],
     ['soreThreshold', 'soreThreshold', el => Number(el.value)],
     ['restSeconds', 'restSeconds', el => Number(el.value)],
+    ['recentWeeks', 'recentWeeks', el => Number(el.value)],
+    ['backupDays', 'backupDays', el => Number(el.value)],
   ];
   prefs.forEach(([id, key, read]) => {
     const el = $(id);

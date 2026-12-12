@@ -36,6 +36,11 @@ export function shortDate(s) {
   const d = parseDate(s), sameYear = d.getFullYear() === new Date().getFullYear();
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: sameYear ? undefined : 'numeric' });
 }
+export function addDays(s, n) {
+  const d = parseDate(s);
+  d.setDate(d.getDate() + n);
+  return localDateStr(d);
+}
 // The 7-day window used for weekly goals: today and the 6 days before.
 export function lastSevenDays() {
   const start = new Date();

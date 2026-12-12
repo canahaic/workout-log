@@ -4,7 +4,7 @@ import { muscleRegion } from './config.js';
 import { $, exKey, escapeHtml, sortNewest, weekday, shortDate, isDateStr } from './util.js';
 import { workouts, setWorkouts, saveWorkouts } from './store.js';
 import { profileFor, exerciseIndex, exrxLink, suggestionPool, canonicalName } from './exercises.js';
-import { toast, closeOnBackdrop } from './ui.js';
+import { toast, closeOnBackdrop, swipeDown } from './ui.js';
 
 const openDays = new Set(); // dates of expanded day cards, kept across re-renders
 
@@ -168,6 +168,7 @@ function deleteEntryFromEditor() {
 export function initHistory() {
   $('dayNotesClose').addEventListener('click', () => $('dayNotesSheet').close());
   closeOnBackdrop($('dayNotesSheet'));
+  swipeDown($('dayNotesSheet'), () => $('dayNotesSheet').close(), () => $('dayNotesList').scrollTop <= 0);
   $('historyList').addEventListener('click', onListClick);
   $('historyList').addEventListener('toggle', onDayToggle, true); // toggle doesn't bubble
   $('historyFilter').addEventListener('input', renderHistory);

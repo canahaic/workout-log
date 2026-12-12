@@ -1,8 +1,8 @@
 // Training math: estimated 1RM, weekly set volume, and per-muscle
 // progression (stalls) and recovery (soreness) tracking.
 import { MUSCLE_IDS, SECONDARY_WEIGHT, SESSION_REGRESSION, muscleLabel } from './config.js';
-import { exKey, sortNewest, convertWeight, round1, plural, cap, lastSevenDays } from './util.js';
-import { workouts, settings, unit, unitStep } from './store.js';
+import { exKey, sortNewest, convertWeight, round1, plural, cap, lastSevenDays, addDays } from './util.js';
+import { workouts, settings, unit, unitStep, dataVersion } from './store.js';
 import { profileFor, hasMuscles, primaryOf, findExercise, sessionsFor } from './exercises.js';
 
 /* ---------- Estimated one-rep max ---------- */
@@ -54,6 +54,61 @@ export function needsDeload(name) {
 }
 
 /* =====================================================================
+   Recent best, matched for freshness
+   Progress is judged against the best estimated 1RM in the last few weeks
+   (Settings → Training), not just the last session, and fresh sessions are
+   compared with fresh ones: an exercise done after other work for the same
+   muscle that day is "tired" and is compared with tired sessions.
+   ===================================================================== */
+const byLogTime = (a, b) => a.date.localeCompare(b.date) || String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+const overlaps = (a, b) => a.some(m => b.includes(m));
+
+// Fresh = nothing earlier that day worked any of its primary muscles (for an
+// exercise without muscles: it was the day's first exercise).
+function freshFor(name, earlierToday) {
+  const prim = primaryOf(name);
+  return !earlierToday.some(w => (prim.length ? overlaps(prim, primaryOf(w.exercise)) : true));
+}
+let freshCache = { version: -1, map: new Map() };
+function freshness() {
+  if (freshCache.version === dataVersion()) return freshCache.map;
+  const map = new Map(), byDate = new Map();
+  [...workouts].sort(byLogTime).forEach(w => {
+    const day = byDate.get(w.date) || [];
+    map.set(w.id, freshFor(w.exercise, day));
+    day.push(w);
+    byDate.set(w.date, day);
+  });
+  freshCache = { version: dataVersion(), map };
+  return map;
+}
+// Freshness of an exercise being logged now on `date` (every saved entry that day came first).
+export const freshNow = (name, date) => freshFor(name, workouts.filter(w => w.date === date));
+
+// The bar to beat for one exercise. ref = the entry being judged (only
+// entries logged before it count) or null for the exercise being logged now.
+// Returns { value (est. 1RM in unit u), entry, kind } or null, where kind is
+// 'fresh' / 'tired' (matched), 'any' (no matching session in the window)
+// or 'last' (nothing in the window: the last regular session).
+export function recentBest(name, date, fresh, ref = null, u = unit()) {
+  const key = exKey(name), fmap = freshness(), from = addDays(date, -7 * settings.recentWeeks);
+  const before = workouts.filter(w => !w.isDeload && w.id !== ref?.id && exKey(w.exercise) === key &&
+    (w.date < date || (w.date === date && (!ref || String(w.createdAt || '') < String(ref.createdAt || '')))));
+  const inWindow = before.filter(w => w.date >= from);
+  const matched = inWindow.filter(w => fmap.get(w.id) === fresh);
+  const pool = matched.length ? matched : inWindow;
+  const kind = matched.length ? (fresh ? 'fresh' : 'tired') : inWindow.length ? 'any' : 'last';
+  const candidates = pool.length ? pool : before.sort(byLogTime).slice(-1);
+  let best = null;
+  candidates.forEach(w => {
+    const value = convertWeight(bestEstimate(judgedSets(w)), w.unit || 'lbs', u);
+    if (value !== null && Number.isFinite(value) && (!best || value > best.value)) best = { value, entry: w, kind };
+  });
+  return best;
+}
+export const isFresh = w => freshness().get(w.id) ?? true;
+
+/* =====================================================================
    Muscle progression & recovery
    Both trackers work per primary muscle and per session day: every day on
    which any exercise with that muscle as a primary was logged is one
@@ -67,42 +122,35 @@ function judgedSets(w) {
   return working.length ? working : sets;
 }
 
-// One entry vs. the previous regular session of the same exercise:
-// 'improved'  heavier or more reps without giving anything back, or a higher estimate;
-// 'regressed' no improvement, and a set slipped or the estimate dropped;
-// 'same'      neither.
-function compareToPrevious(prev, cur) {
-  const eps = 1e-6;
-  const ps = judgedSets(prev).map(s => ({ weight: convertWeight(Number(s.weight), prev.unit || 'lbs', cur.unit || 'lbs'), reps: Number(s.reps) }));
-  const cs = judgedSets(cur).map(s => ({ weight: Number(s.weight), reps: Number(s.reps) }));
-  if (!ps.length || !cs.length) return 'none';
-  const pBest = bestEstimate(ps), cBest = bestEstimate(cs);
-  let better = false, worse = false;
-  for (let i = 0; i < Math.min(ps.length, cs.length); i++) {
-    const p = ps[i], c = cs[i], sameW = Math.abs(c.weight - p.weight) < eps;
-    if ((c.weight > p.weight + eps && c.reps >= p.reps) || (sameW && c.reps > p.reps)) better = true;
-    if ((c.weight < p.weight - eps && c.reps <= p.reps) || (sameW && c.reps < p.reps)) worse = true;
-  }
-  const estUp = pBest !== null && cBest !== null && cBest > pBest * 1.001;
-  const estDown = pBest !== null && cBest !== null && cBest < pBest * (1 - SESSION_REGRESSION);
-  if (estUp || (better && !worse)) return 'improved';
-  if (estDown || (worse && !better)) return 'regressed';
+// One entry vs. the recent best of the same exercise (same freshness):
+// 'improved'  beat it;
+// 'regressed' more than 2.5% below it (a dip worth holding back for);
+// 'same'      in between;  'none' nothing comparable earlier.
+function compareToRecent(cur) {
+  const best = recentBest(cur.exercise, cur.date, isFresh(cur), cur, cur.unit || 'lbs');
+  const now = bestEstimate(judgedSets(cur));
+  if (!best || now === null) return 'none';
+  if (now > best.value * 1.001) return 'improved';
+  // A tired session with only fresh ones to compare with: beating them counts,
+  // falling short says nothing. (Fresh vs. an earlier tired best is judged in
+  // full: fresh should do at least as well.)
+  if (best.kind === 'any' && !isFresh(cur)) return 'none';
+  if (now < best.value * (1 - SESSION_REGRESSION)) return 'regressed';
   return 'same';
 }
 
-// Shared lookups for one analysis pass: entries oldest first, regular
-// sessions per exercise, and each entry's previous regular session.
+// Shared lookups for one analysis pass: entries oldest first, and regular
+// sessions per exercise.
 function analysisContext() {
   const ordered = [...workouts].sort((a, b) => sortNewest(b, a));
-  const byExercise = new Map(), prevOf = new Map();
+  const byExercise = new Map();
   ordered.forEach(w => {
     if (w.isDeload) return;
     const key = exKey(w.exercise), list = byExercise.get(key) || [];
-    if (list.length) prevOf.set(w.id, list[list.length - 1]);
     list.push(w);
     byExercise.set(key, list);
   });
-  return { ordered, byExercise, prevOf };
+  return { ordered, byExercise };
 }
 
 // Session days for one muscle, oldest first.
@@ -152,13 +200,13 @@ function analyzeMuscle(muscle, ctx) {
   const days = muscleDays(muscle, ctx);
   if (!days.length) return null;
 
-  // Progress: consecutive most-recent regular sessions with no genuine
-  // improvement in any of the muscle's exercises. Deload days and days with
-  // only first-time exercises are skipped (nothing to compare against).
+  // Progress: consecutive most-recent regular sessions in which none of the
+  // muscle's exercises beat its recent best (same freshness). Deload days and
+  // days with only first-time exercises are skipped (nothing to compare against).
   let stalled = 0, latest = null;
   for (let i = days.length - 1; i >= 0; i--) {
     const results = days[i].filter(w => !w.isDeload)
-      .map(w => (ctx.prevOf.has(w.id) ? compareToPrevious(ctx.prevOf.get(w.id), w) : 'none'));
+      .map(compareToRecent);
     const status = ['improved', 'regressed', 'same'].find(s => results.includes(s));
     if (!status) continue;
     latest ||= status;
@@ -195,7 +243,7 @@ export function recoveryStatus(a) {
   if (a.stagnant && a.fatigue) return { tone: 'warn', pill: 'Hold', text: `${plural(a.stalled, 'session')} without progress, but it ${a.fatigue}. Hold weights and recover first.` };
   if (a.stagnant && a.progression) return { tone: 'warn', pill: 'Stalled', text: `${plural(a.stalled, 'session')} without progress. ${a.progression.text}` };
   if (a.fatigue) return { tone: 'muted', pill: 'Recovering', text: `It ${a.fatigue}. No need to push this session.` };
-  if (a.latest === 'improved') return { tone: 'good', pill: 'Progressing', text: 'Improved last session.' };
+  if (a.latest === 'improved') return { tone: 'good', pill: 'Progressing', text: `Beat its ${settings.recentWeeks}-week best last session.` };
   if (a.stalled) return { tone: 'muted', pill: 'Watching', text: `${plural(a.stalled, 'session')} without progress (alert at ${settings.stallThreshold}).` };
   return { tone: 'muted', pill: 'Baseline', text: 'Log another session to compare.' };
 }

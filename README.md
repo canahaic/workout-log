@@ -4,8 +4,11 @@ A small, phone-friendly workout tracker. It stores workout entries in the browse
 
 ## Features
 - Log one exercise at a time, one set at a time: drag the weight ruler (or tap the number to type), tap reps ±, then **Log set**. Sets are prefilled from last time.
-- Built for one thumb: everything you touch mid-set sits at the bottom of the screen.
+- Built for one thumb: everything you touch often sits at the bottom of the screen: the four tabs (Train, Progress, History, Settings), back and minimize keys, and the exercise picker's filters, search and close button. Panels and the rest timer also close with a swipe down.
 - Seven themes in **Settings → Preferences**: Teal, Black (AMOLED), Light, Desktop '95, Aerobics, Pocket LCD and Chrome.
+- Progress is judged against your best estimated 1RM from the last few weeks (4 by default, **Settings → Training**), not just last time. Fresh sessions are compared with fresh ones, and an exercise done after other work for the same muscle that day with similar sessions. This drives the glowing + buttons, the hints and stall tracking.
+- Celebrations: a small one when a set beats your recent best, a big one for a new all-time best. Charts show every session and ring your all-time best.
+- Backups: a "Back up now" reminder on Today every 7 days (adjustable) opens your phone's share menu, so you can save the backup file to Drive, email or Files. The app also keeps a snapshot of your workouts on the phone each day for the last 14 days, to undo mistakes (**Settings → Backup & data**).
 - Rest timer starts after each set (adjustable in **Settings → Training**, or off) and vibrates when rest is over.
 - Today screen: the day's workout, this week at a glance, and the working sets each muscle got that day, with a bar showing that day's share of its weekly goal. Weight moved and new PRs can be switched on in **Settings → Preferences**.
 - An exercise in progress belongs to the day you started it; the main button becomes **Resume** until you finish or discard it.

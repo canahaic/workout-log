@@ -4,7 +4,7 @@
 import { STORAGE, MUSCLES, muscleLabel, muscleRegion } from './config.js';
 import {
   $, exKey, escapeHtml, convertWeight, formatWeight, round1, roundTo, plural, newId,
-  localDateStr, longDate, shortDate, isDateStr, weekday,
+  localDateStr, longDate, shortDate, isDateStr, weekday, cap,
 } from './util.js';
 import { workouts, settings, unit, unitStep, saveWorkouts } from './store.js';
 import {
@@ -13,10 +13,11 @@ import {
 } from './exercises.js';
 import {
   estimateOneRm, bestEstimate, entryBest, addVolume, weeklyVolume, needsDeload,
-  analyzeMuscles, formulaName,
+  analyzeMuscles, formulaName, recentBest, freshNow,
 } from './analysis.js';
 import { openEntryEditor, openDayNotes } from './history.js';
-import { toast, celebrate, progressBar, closeOnBackdrop } from './ui.js';
+import { renderBackupBanner } from './backup.js';
+import { toast, celebrate, progressBar, closeOnBackdrop, swipeDown } from './ui.js';
 
 const icon = id => `<svg class="icon"><use href="#i-${id}"/></svg>`;
 const TICK = 11;                       // px per weight step on the ruler
@@ -34,6 +35,7 @@ let deloadDismissed = '';
 let edited = false;                    // changed by hand since it was loaded
 let draftId = newId();                 // becomes the saved entry's id
 let lastSaveAt = 0;
+let recentCelebrated = false;           // the small "recent best" celebration, once per exercise
 let mode = 'today';                    // today | log | rest
 const rest = { on: false, end: 0, total: 0, timer: 0, buzzed: false }; // on: running, open or minimized
 
@@ -75,21 +77,33 @@ function setMode(m) {
 }
 
 /* =====================================================================
-   Overload: compare today with the last regular session
+   Overload: compare today with your recent best (Settings → Training),
+   matched for freshness: done fresh, it's compared with fresh sessions;
+   done after other work for the same muscle, with those.
    ===================================================================== */
-// Today's best estimate (logged sets + the one being edited), last session's,
-// and whether one tap on weight + or reps + would beat it.
+const baseline = () => (isDeload || !exName ? null : recentBest(exName, exDate, freshNow(exName, exDate)));
+// How the bar to beat is described, and its best set ("185 × 8").
+function describe(base) {
+  if (!base) return null;
+  const wk = `${settings.recentWeeks}-week best`;
+  const phrase = { fresh: `your ${wk} (fresh)`, tired: `your ${wk} after other work`, any: `your ${wk}`, last: 'last time' }[base.kind];
+  const top = bestSet(base.entry.sets.filter(x => Number(x.reps) > 0));
+  const w = top ? roundTo(convertWeight(Number(top.weight), base.entry.unit || 'lbs', unit()), unitStep() / 10) : null;
+  return { phrase, short: base.kind === 'last' ? 'Last time' : wk[0].toUpperCase() + wk.slice(1), set: top ? `${w} × ${top.reps}` : '' };
+}
+// Today's best estimate (logged sets + the one being edited), the bar to
+// beat, and whether one tap on weight + or reps + would beat it.
 function overload() {
   const u = unit(), step = unitStep(), a = sets[active];
   const counted = sets.filter((s, i) => (s.done || i === active) && valid(s)).map(clean);
   const current = bestEstimate(counted);
-  const last = !isDeload && latestRegular(exName);
-  const target = last ? entryBest(last, u) : null;
+  const base = baseline();
+  const target = base ? base.value : null;
   const ahead = target !== null && current !== null && current > target + 1e-9;
   const w = num(a?.weight), r = num(a?.reps);
   const can = target !== null && !ahead && w > 0 && r > 0;
   return {
-    current, target, ahead,
+    current, target, ahead, base, about: describe(base),
     weight: can && estimateOneRm(w + step, r) > target,
     reps: can && estimateOneRm(w, r + 1) > target,
   };
@@ -158,9 +172,9 @@ function renderHints() {
   $('liveEstimateValue').textContent = formatWeight(o.current, u);
   $('liveEstimateStatus').textContent =
     o.target === null ? `${formulaName()} formula`
-    : o.ahead ? `↑ ${formatWeight(o.current - o.target, u)} over last time`
-    : o.current !== null && Math.abs(o.current - o.target) < 1e-9 ? 'Matching last time'
-    : `Last time ${formatWeight(o.target, u)}`;
+    : o.ahead ? `↑ ${formatWeight(o.current - o.target, u)} over ${o.about.short.toLowerCase()}`
+    : o.current !== null && Math.abs(o.current - o.target) < 1e-9 ? `Matching ${o.about.phrase}`
+    : `${o.about.short} ${formatWeight(o.target, u)}`;
   $('liveEstimateStatus').classList.toggle('good', o.ahead);
 
   $('weightPlus').classList.toggle('encourage', o.weight);
@@ -172,11 +186,12 @@ function renderHints() {
   const pr = best > 0 && est !== null && est > best + 1e-6, near = best > 0 && est !== null && est >= best * 0.97 && !pr;
   ['weightInput', 'repsInput'].forEach(id => { $(id).classList.toggle('new-pr', pr); $(id).classList.toggle('near-pr', near); });
 
-  const prior = priorSet(active), chip = $('overloadChip');
-  const text = o.ahead ? 'Ahead of last session. Nice work.'
-    : o.reps ? `${prior ? `Last time ${prior.weight} × ${prior.reps}. ` : ''}One more rep beats last session.`
-    : o.weight ? `+${unitStep()} ${shortUnit()} beats last session.`
-    : prior ? `Last time ${prior.weight} × ${prior.reps}.` : '';
+  const chip = $('overloadChip'), about = o.about, bar = about && `${cap(about.phrase)}: ${about.set}.`;
+  const text = !about ? ''
+    : o.ahead ? `Ahead of ${about.phrase}. Nice work.`
+    : o.reps ? `${bar} One more rep beats it.`
+    : o.weight ? `${bar} +${unitStep()} ${shortUnit()} beats it.`
+    : bar;
   chip.innerHTML = text ? `${icon(o.ahead || o.reps || o.weight ? 'up' : 'cal')}<span>${escapeHtml(text)}</span>` : '';
   chip.classList.toggle('hidden', !text);
 }
@@ -268,11 +283,37 @@ function logSet() {
   if (next < 0) next = sets.findIndex(x => !x.done);
   if (next < 0) { sets.push({ weight: s.weight, reps: s.reps, working: s.working, done: false, touched: false }); next = sets.length - 1; }
   const logged = active;
+  const cheered = cheer(logged);
   active = next;
   saveDraft();
-  if (s.working) weeklyToast();
+  if (s.working && !cheered) weeklyToast();
   if (settings.restSeconds > 0) startRest(logged);
   else renderLog();
+}
+
+// A just-logged set that beats your all-time best estimated 1RM (counting
+// earlier sets today) gets the big celebration; one that beats your recent
+// best (the bar the + buttons aim at) gets a small one, once per exercise.
+function cheer(i) {
+  if (isDeload) return false;
+  const s = sets[i], est = estimateOneRm(s.weight, s.reps), u = unit();
+  if (est === null) return false;
+  const history = sessionsFor(exName).filter(w => !w.isDeload).map(w => entryBest(w, u) || 0);
+  const today = sets.filter((x, j) => j !== i && x.done && valid(x)).map(x => estimateOneRm(x.weight, x.reps) || 0);
+  const allTime = Math.max(0, ...history, ...today);
+  if (history.length && est > allTime + 1e-6) {
+    celebrate(`🏆 New all-time best! ${s.weight} × ${s.reps} · est. 1RM ${formatWeight(est, u)}`, { size: 'big' });
+    recentCelebrated = true;
+    return true;
+  }
+  const base = baseline();
+  if (base && !recentCelebrated && est > base.value + 1e-6) {
+    const about = describe(base);
+    celebrate(base.kind === 'last' ? `↑ Beat last time: ${s.weight} × ${s.reps}` : `↑ New ${about.phrase.replace('your ', '')}: ${s.weight} × ${s.reps}`, { size: 'small' });
+    recentCelebrated = true;
+    return true;
+  }
+  return false;
 }
 
 // "Chest · 10 / 12 this week" after a working set, when the muscle has a goal.
@@ -309,12 +350,13 @@ function startRest(loggedIndex) {
   tickRest();
 }
 function renderRestNext() {
-  const n = sets[active], o = overload(), prior = priorSet(active);
+  const n = sets[active], o = overload();
   $('restNextSet').textContent = `Set ${active + 1}`;
   $('restNextValue').textContent = `${n.weight || '—'} × ${n.reps || '—'}`;
-  $('restNextHint').textContent = o.reps ? 'One more rep than this beats last session'
-    : o.weight ? `+${unitStep()} ${shortUnit()} beats last session`
-    : prior ? `Last time ${prior.weight} × ${prior.reps}` : '';
+  $('restNextHint').textContent = !o.about ? ''
+    : o.reps ? `One more rep than this beats ${o.about.phrase}`
+    : o.weight ? `+${unitStep()} ${shortUnit()} beats ${o.about.phrase}`
+    : o.ahead ? `Already ahead of ${o.about.phrase}` : `${cap(o.about.phrase)}: ${o.about.set}`;
   $('restSkip').textContent = `Start set ${active + 1}`;
 }
 function tickRest() {
@@ -409,6 +451,7 @@ function renderToday() {
   const date = $('workoutDate').value, today = localDateStr(new Date());
   $('dateText').textContent = isDateStr(date) ? longDate(date) : 'Pick a date';
   $('dateLine').classList.toggle('not-today', date !== today);
+  renderBackupBanner();
 
   const entries = dayEntries(date);
   const live = !!exName && exDate === date;   // the open exercise belongs to this day
@@ -472,6 +515,7 @@ function renderToday() {
    ===================================================================== */
 function loadExercise(name) {
   exName = canonicalName(name);
+  recentCelebrated = false;
   exDate = $('workoutDate').value;
   isDeload = false;
   sore = false;
@@ -811,7 +855,7 @@ export function initLog() {
   $('addExerciseBtn').addEventListener('click', () => (exName ? resume() : openPicker()));
 
   // Logging screen
-  $('logBack').addEventListener('click', () => { setMode('today'); renderToday(); });
+  $('logHome').addEventListener('click', showToday);
   $('logTitle').addEventListener('click', openDetails);
   $('logMore').addEventListener('click', openDetails);
   $('setList').addEventListener('click', e => {
@@ -856,7 +900,8 @@ export function initLog() {
   $('restMinus').addEventListener('click', () => adjustRest(-15));
   $('restPlus').addEventListener('click', () => adjustRest(15));
   $('restSkip').addEventListener('click', startNextSet);
-  $('restBack').addEventListener('click', minimizeRest);
+  $('restMin').addEventListener('click', minimizeRest);
+  swipeDown($('restScreen'), minimizeRest);
   $('restPill').addEventListener('click', openRest);
   $('restFinish').addEventListener('click', finishExercise);
   document.addEventListener('visibilitychange', () => { if (mode === 'rest') tickRest(); });
@@ -890,9 +935,14 @@ export function initLog() {
     if (b) choose(b.dataset.pick);
   });
   $('pickerClose').addEventListener('click', () => $('pickerDialog').close());
+  // Pull the picker down to close it, but only from the top of the list, so
+  // scrolling the list (and the search row at the bottom) still works.
+  swipeDown($('pickerDialog'), () => $('pickerDialog').close(),
+    e => !e.target.closest('.sheet-bottom') && (!e.target.closest('#pickerList') || $('pickerList').scrollTop <= 0));
 
   // Details sheet
   $('detailClose').addEventListener('click', () => $('detailSheet').close());
+  swipeDown($('detailSheet'), () => $('detailSheet').close());
   $('muscleChips').addEventListener('click', e => {
     if (!e.target.closest('[data-edit-muscles]')) return;
     $('detailSheet').close();

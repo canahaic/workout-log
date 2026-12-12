@@ -55,6 +55,10 @@ function drawChart(canvas, data) {
   ctx.beginPath(); path(); ctx.stroke();
   ctx.fillStyle = accentColor;
   data.forEach((d, i) => { ctx.beginPath(); ctx.arc(x(i), y(d.value), i === data.length - 1 ? 5 : 3, 0, Math.PI * 2); ctx.fill(); });
+  // Ring around the all-time best
+  const pr = data.reduce((b, d, i) => (d.value > data[b].value ? i : b), 0);
+  ctx.strokeStyle = accentColor; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(x(pr), y(data[pr].value), 8, 0, Math.PI * 2); ctx.stroke();
   // Date labels: first, middle, last
   ctx.fillStyle = mutedColor; ctx.font = '10px system-ui';
   const last = data.length - 1;
@@ -76,14 +80,15 @@ export function renderCharts() {
     : q ? `Showing ${shown.length} of ${plural(all.length, 'exercise')}` : '';
   $('chartList').innerHTML = all.length && !shown.length ? '<div class="empty">No exercises match.</div>' : shown.map((e, i) => {
     const latest = e.data[e.data.length - 1].value, change = latest - e.data[0].value;
+    const best = Math.max(...e.data.map(d => d.value));
     return `<div class="chart-card">
       <div class="chart-head"><strong>${exrxLink(e.name)}</strong><strong class="accent">${formatWeight(latest, u)}</strong></div>
-      <div class="meta">${plural(e.data.length, 'session')} · ${change >= 0 ? '+' : ''}${round1(change).toFixed(1)} ${u} since first</div>
+      <div class="meta">${plural(e.data.length, 'session')} · ${change >= 0 ? '+' : ''}${round1(change).toFixed(1)} ${u} since first · all-time best ${formatWeight(best, u)}</div>
       <canvas data-chart="${i}" aria-label="Estimated one rep max progress for ${escapeHtml(e.name)}"></canvas>
     </div>`;
   }).join('');
   $('chartList').querySelectorAll('canvas').forEach(c => drawChart(c, shown[Number(c.dataset.chart)].data));
-  $('chartLegend').textContent = all.length ? `${formulaName()} formula · best set per session · deloads excluded` : '';
+  $('chartLegend').textContent = all.length ? `${formulaName()} formula · best set per session · ringed point = all-time best · deloads excluded` : '';
 }
 
 export function initCharts() {

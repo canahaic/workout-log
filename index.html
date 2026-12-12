@@ -49,7 +49,6 @@
       <header class="page-head">
         <div class="head-row">
           <label class="date-line" id="dateLine"><span id="dateText"></span><input id="workoutDate" type="date" aria-label="Workout date"></label>
-          <button class="icon-btn" id="openSettings" type="button" aria-label="Settings"><svg class="icon"><use href="#i-sliders"/></svg></button>
         </div>
         <h1 id="dayTitle">Today</h1>
         <p id="daySub" class="sub"></p>
@@ -57,6 +56,13 @@
       <div class="week" id="weekStrip" aria-label="This week"></div>
       <div class="day-muscles" id="dayMuscles"></div>
       <div class="stats" id="dayStats"></div>
+      <div id="backupBanner" class="backup-banner hidden" role="status">
+        <div class="bb-text"><strong>Time for a backup</strong><span id="backupBannerText"></span></div>
+        <div class="bb-actions">
+          <button type="button" class="link-btn muted" id="backupLater">Later</button>
+          <button type="button" class="btn primary" id="backupNow">Back up now</button>
+        </div>
+      </div>
       <div class="list-head">
         <h3>Exercises</h3>
         <button type="button" class="note-link hidden" id="dayNotesBtn"><svg class="icon"><use href="#i-note"/></svg><span></span></button>
@@ -67,9 +73,7 @@
     <!-- Logging an exercise -->
     <div id="logScreen" class="hidden">
       <header class="log-head">
-        <button class="icon-btn" id="logBack" type="button" aria-label="Back to today"><svg class="icon"><use href="#i-back"/></svg></button>
         <button class="log-title" id="logTitle" type="button" aria-label="Exercise details"><span id="exTitle"></span><small id="exMuscles"></small></button>
-        <button class="icon-btn" id="logMore" type="button" aria-label="Exercise details"><svg class="icon"><use href="#i-dots"/></svg></button>
       </header>
       <div id="setList" class="set-list"></div>
       <p id="liveEstimate" class="estimate"><svg class="icon"><use href="#i-trophy"/></svg>Est. 1RM <strong id="liveEstimateValue">—</strong><span id="liveEstimateStatus"></span></p>
@@ -97,14 +101,15 @@
           <button class="toggle" id="workingToggle" type="button" aria-pressed="true">Working set</button>
           <button class="toggle" id="soreToggle" type="button" aria-pressed="false">Felt sore</button>
           <button class="round note-btn" id="noteBtn" type="button" aria-label="Add a note"><svg class="icon"><use href="#i-note"/></svg></button>
+          <button class="round note-btn" id="logMore" type="button" aria-label="Exercise details"><svg class="icon"><use href="#i-dots"/></svg></button>
         </div>
       </div>
     </div>
 
     <!-- Rest timer -->
     <div id="restScreen" class="hidden">
+      <div class="sheet-grip" aria-hidden="true"></div>
       <header class="log-head">
-        <button class="icon-btn" id="restBack" type="button" aria-label="Back to the exercise"><svg class="icon"><use href="#i-back"/></svg></button>
         <div class="log-title"><span>Rest</span><small id="restSub"></small></div>
       </header>
       <div class="ring">
@@ -159,9 +164,6 @@
   <!-- ===== Settings ===== -->
   <section data-view="settings" class="hidden">
     <header class="page-head">
-      <div class="head-row">
-        <button class="icon-btn" id="closeSettings" type="button" aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
-      </div>
       <h1>Settings</h1>
     </header>
     <details class="card fold" data-fold="goals" open>
@@ -183,6 +185,13 @@
         </select>
       </div>
       <div class="settings-row">
+        <span>Compare progress with your best from the last</span>
+        <select id="recentWeeks" aria-label="Weeks of history to compare progress with">
+          <option value="1">1 week</option><option value="2">2 weeks</option><option value="3">3 weeks</option>
+          <option value="4">4 weeks</option><option value="6">6 weeks</option><option value="8">8 weeks</option><option value="12">12 weeks</option>
+        </select>
+      </div>
+      <div class="settings-row">
         <span>Flag a stall after no progress in</span>
         <select id="stallThreshold" aria-label="Sessions without progress before flagging a stall">
           <option value="2">2 sessions</option><option value="3">3 sessions</option><option value="4">4 sessions</option>
@@ -195,6 +204,7 @@
           <option value="2">2 sessions</option><option value="3">3 sessions</option><option value="4">4 sessions</option>
         </select>
       </div>
+      <p class="note">The glowing + buttons and stall tracking compare each exercise with its best estimated 1RM in that window. Fresh sessions are compared with fresh ones; an exercise done after other work for the same muscle that day is compared with other "after other work" sessions. Your all-time best still drives the charts and the big record celebration.</p>
       <p class="note">Tracked per muscle across all its exercises; one session = one training day. A deload is also suggested when a muscle is sore in 3 of its last 4 sessions. Progression isn't suggested while a muscle is sore or its performance just dipped.</p>
     </details>
     <details class="card fold" data-fold="exercises">
@@ -248,13 +258,24 @@
     </details>
     <details class="card fold" data-fold="backup">
       <summary><h2>Backup &amp; data</h2></summary>
-      <p class="meta">Your data lives only in this browser. Export a backup now and then and keep it somewhere safe.</p>
-      <div class="backup-actions">
-        <button class="btn primary" id="exportBtn" type="button">Export backup</button>
-        <label class="btn ghost" for="importFile">Import backup</label>
+      <p class="meta">Your data lives only in this browser. <span id="lastBackupText"></span>.</p>
+      <div class="settings-row">
+        <span>Remind me to back up</span>
+        <select id="backupDays" aria-label="Backup reminder">
+          <option value="0">Never</option><option value="3">Every 3 days</option><option value="7">Every 7 days</option>
+          <option value="14">Every 14 days</option><option value="30">Every 30 days</option>
+        </select>
       </div>
-      <input id="importFile" class="hidden" type="file" accept=".json,application/json">
+      <div class="backup-actions">
+        <button class="btn primary" id="shareBackupBtn" type="button">Back up now</button>
+        <button class="btn ghost" id="exportBtn" type="button">Download file</button>
+      </div>
+      <label class="btn ghost block import-btn" for="importFile">Import backup</label>
       <p class="note">Import merges with the data on this device and skips duplicates.</p>
+      <h3 class="snap-title">Daily snapshots on this phone</h3>
+      <p class="meta">A copy of your workouts is kept automatically each day for the last 14 days, to undo mistakes. It won't help if the phone is lost, which is what backups are for.</p>
+      <div id="snapshotList"></div>
+      <input id="importFile" class="hidden" type="file" accept=".json,application/json">
       <button class="btn danger block" id="deleteAll" type="button">Delete all workout data</button>
     </details>
   </section>
@@ -265,10 +286,12 @@
     <button class="btn primary big" id="addExerciseBtn" type="button"><svg class="icon"><use href="#i-plus"/></svg>Add exercise</button>
   </div>
   <div class="dock-actions" id="logActions">
+    <button class="btn ghost big dock-back" id="logHome" type="button" aria-label="Back to today"><svg class="icon"><use href="#i-back"/></svg></button>
     <button class="btn ghost big" id="finishExercise" type="button">Finish</button>
     <button class="btn primary big" id="logSet" type="button"><svg class="icon"><use href="#i-check"/></svg><span id="logSetLabel">Log set 1</span></button>
   </div>
   <div class="dock-actions" id="restActions">
+    <button class="btn ghost big dock-back" id="restMin" type="button" aria-label="Minimize rest timer"><svg class="icon"><use href="#i-chevron"/></svg></button>
     <button class="btn ghost big" id="restFinish" type="button">Finish</button>
     <button class="btn primary big" id="restSkip" type="button">Start set 2</button>
   </div>
@@ -276,6 +299,7 @@
     <button type="button" data-tab="train" class="tab active"><svg class="icon"><use href="#i-train"/></svg>Train</button>
     <button type="button" data-tab="progress" class="tab"><svg class="icon"><use href="#i-chart"/></svg>Progress</button>
     <button type="button" data-tab="history" class="tab"><svg class="icon"><use href="#i-cal"/></svg>History</button>
+    <button type="button" data-tab="settings" class="tab"><svg class="icon"><use href="#i-sliders"/></svg>Settings</button>
   </nav>
 </footer>
 
@@ -295,6 +319,7 @@
 
 <!-- All notes for one day -->
 <dialog id="dayNotesSheet" class="sheet" aria-labelledby="dayNotesTitle">
+  <div class="sheet-grip" aria-hidden="true"></div>
   <div class="sheet-top">
     <h2 id="dayNotesTitle">Notes</h2>
     <button type="button" class="icon-btn" id="dayNotesClose" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
@@ -304,19 +329,24 @@
 
 <!-- Pick or create an exercise -->
 <dialog id="pickerDialog" class="sheet full" aria-labelledby="pickerTitle">
+  <div class="sheet-grip" aria-hidden="true"></div>
   <div class="sheet-top">
     <h2 id="pickerTitle">Add exercise</h2>
-    <button type="button" class="icon-btn" id="pickerClose" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
   </div>
-  <div class="chips" id="regionChips"></div>
   <div id="pickerList" class="picker-list"></div>
+  <!-- Everything you tap sits down here, within thumb reach -->
   <div class="sheet-bottom">
-    <label class="search pill"><svg class="icon"><use href="#i-search"/></svg><input id="exerciseSearch" placeholder="Search name or muscle" aria-label="Search exercises" autocomplete="off" enterkeyhint="go"></label>
+    <div class="chips" id="regionChips"></div>
+    <div class="search-row">
+      <label class="search pill"><svg class="icon"><use href="#i-search"/></svg><input id="exerciseSearch" placeholder="Search name or muscle" aria-label="Search exercises" autocomplete="off" enterkeyhint="go"></label>
+      <button type="button" class="icon-btn big-x" id="pickerClose" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
   </div>
 </dialog>
 
 <!-- Details of the exercise being logged -->
 <dialog id="detailSheet" class="sheet" aria-labelledby="detailTitle">
+  <div class="sheet-grip" aria-hidden="true"></div>
   <div class="sheet-top">
     <h2 id="detailTitle"></h2>
     <button type="button" class="icon-btn" id="detailClose" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
