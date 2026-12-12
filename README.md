@@ -6,7 +6,11 @@ A small, phone-friendly workout tracker. It stores workout entries in the browse
 - Log one exercise at a time, one set at a time: drag the weight ruler (or tap the number to type), tap reps ±, then **Log set**. Sets are prefilled from last time.
 - Built for one thumb: everything you touch mid-set sits at the bottom of the screen.
 - Rest timer starts after each set (adjustable in **Settings → Training**, or off) and vibrates when rest is over.
-- Today screen: the day's workout, this week at a glance, working sets / volume / PRs, and an in-progress exercise to resume.
+- Today screen: the day's workout, this week at a glance, and the working sets each muscle got that day, with a bar showing that day's share of its weekly goal. Weight moved and new PRs can be switched on in **Settings → Preferences**.
+- An exercise in progress belongs to the day you started it; the main button becomes **Resume** until you finish or discard it.
+- Adding an exercise suggests what you did next the last time, then your usual exercises for the day's muscle group.
+- Notes: the pen button while logging adds a note to that exercise. Days with notes show a Notes button on Today and in History.
+- Backing out of the rest timer keeps it running as a small timer you can tap to reopen.
 - Progressive-overload encouraged: a + button glows when increasing rep or weight would push your estimated 1RM past your last regular session.
 - Per-muscle progress tracking: counts consecutive training days without improvement (heavier, more reps, or a higher estimated 1RM) across each muscle group. After an adjustable number of sessions (2–6) it suggests a progression (one more rep, or a weight step).
 - Per-muscle soreness tracking: Suggests a deload after an adjustable sore streak (2–4 sessions); adjusts weight accordingly.

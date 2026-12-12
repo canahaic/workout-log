@@ -4,7 +4,7 @@
 import { STORAGE, MUSCLES, muscleLabel, muscleRegion } from './config.js';
 import {
   $, exKey, escapeHtml, convertWeight, formatWeight, round1, roundTo, plural, newId,
-  localDateStr, longDate, isDateStr, weekday,
+  localDateStr, longDate, shortDate, isDateStr, weekday,
 } from './util.js';
 import { workouts, settings, unit, unitStep, saveWorkouts } from './store.js';
 import {
@@ -15,8 +15,8 @@ import {
   estimateOneRm, bestEstimate, entryBest, addVolume, weeklyVolume, needsDeload,
   analyzeMuscles, formulaName,
 } from './analysis.js';
-import { openEntryEditor } from './history.js';
-import { toast, celebrate, progressBar } from './ui.js';
+import { openEntryEditor, openDayNotes } from './history.js';
+import { toast, celebrate, progressBar, closeOnBackdrop } from './ui.js';
 
 const icon = id => `<svg class="icon"><use href="#i-${id}"/></svg>`;
 const TICK = 11;                       // px per weight step on the ruler
@@ -24,16 +24,18 @@ const RING = 2 * Math.PI * 124;        // rest ring circumference
 
 // The exercise being logged ('' = none). Sets: { weight, reps, working, done, touched }.
 let exName = '';
+let exDate = '';                       // the day the open exercise is logged on
 let sets = [];
 let active = 0;                        // the set shown in the big editor
 let isDeload = false;
 let sore = false;
+let note = '';                         // free-text note saved with the entry
 let deloadDismissed = '';
 let edited = false;                    // changed by hand since it was loaded
 let draftId = newId();                 // becomes the saved entry's id
 let lastSaveAt = 0;
 let mode = 'today';                    // today | log | rest
-const rest = { end: 0, total: 0, timer: 0, buzzed: false };
+const rest = { on: false, end: 0, total: 0, timer: 0, buzzed: false }; // on: running, open or minimized
 
 export const currentName = () => exName;
 
@@ -67,6 +69,8 @@ function setMode(m) {
   $('todayScreen').classList.toggle('hidden', m !== 'today');
   $('logScreen').classList.toggle('hidden', m !== 'log');
   $('restScreen').classList.toggle('hidden', m !== 'rest');
+  $('restPill').classList.toggle('hidden', !rest.on || m === 'rest');
+  document.body.classList.toggle('rest-min', rest.on && m !== 'rest');
   window.scrollTo({ top: 0 });
 }
 
@@ -140,6 +144,8 @@ function renderEditor({ keepInputs = false } = {}) {
   });
   $('workingToggle').setAttribute('aria-pressed', String(!!s.working));
   $('soreToggle').setAttribute('aria-pressed', String(sore));
+  $('noteBtn').classList.toggle('has-note', !!note);
+  $('noteBtn').setAttribute('aria-label', note ? 'Edit note' : 'Add a note');
   renderRuler(s.weight);
   $('logSetLabel').textContent = s.done ? `Update set ${active + 1}` : `Log set ${active + 1}`;
   $('finishExercise').classList.toggle('hidden', !sets.some(x => x.done));
@@ -277,7 +283,7 @@ function weeklyToast() {
   const counts = liveWeekly();
   toast(`${muscleLabel(m)} · ${round1(counts[m])} / ${settings.goals[m]} this week`);
 }
-const inWeek = () => { const { from, to } = weeklyVolume(); const d = $('workoutDate').value; return d >= from && d <= to; };
+const inWeek = () => { const { from, to } = weeklyVolume(); return exDate >= from && exDate <= to; };
 function liveWeekly() {
   const { counts } = weeklyVolume();
   const p = exName && profileFor(exName);
@@ -297,6 +303,7 @@ function startRest(loggedIndex) {
   renderLog();                         // keeps the logging screen current underneath
   renderRestNext();
   setMode('rest');
+  rest.on = true;
   clearInterval(rest.timer);
   rest.timer = setInterval(tickRest, 250);
   tickRest();
@@ -317,6 +324,9 @@ function tickRest() {
   $('restRing').style.strokeDashoffset = String(RING * (1 - left / Math.max(1, rest.total)));
   document.body.classList.toggle('rest-over', left <= 0);
   if (left <= 0 && !rest.buzzed) { rest.buzzed = true; navigator.vibrate?.([200, 100, 200]); }
+  $('restPillTime').textContent = left > 0 ? $('restTime').textContent : 'Rest over';
+  $('restPill').classList.toggle('hidden', !rest.on || mode === 'rest');
+  document.body.classList.toggle('rest-min', rest.on && mode !== 'rest');
 }
 function adjustRest(sec) {
   rest.end = Math.max(Date.now(), rest.end + sec * 1000);
@@ -324,9 +334,28 @@ function adjustRest(sec) {
   if (sec > 0) rest.buzzed = false;
   tickRest();
 }
-function stopRest() {
+// Back out of the timer: it keeps running as a small pill that reopens it.
+function minimizeRest() {
+  setMode('log');
+  renderLog();
+  tickRest();
+}
+function openRest() {
+  if (!rest.on) return;
+  if (exName && $('workoutDate').value !== exDate) { $('workoutDate').value = exDate; renderToday(); }
+  renderRestNext();
+  setMode('rest');
+  tickRest();
+}
+// Done resting (start the set, finish, discard): the timer goes away.
+function endRest() {
+  rest.on = false;
   clearInterval(rest.timer);
-  document.body.classList.remove('rest-over');
+  document.body.classList.remove('rest-over', 'rest-min');
+  $('restPill').classList.add('hidden');
+}
+function startNextSet() {
+  endRest();
   setMode('log');
   renderLog();
 }
@@ -345,23 +374,35 @@ function dayTitle(date, names) {
   return { title: regions.length ? `${label(regions[0])} day` : weekday(date), regions };
 }
 
-function dayStats(date, entries) {
-  const u = unit();
-  let working = 0, volume = 0, prs = 0;
-  const all = [...entries.map(w => ({ sets: w.sets, unit: w.unit || 'lbs', deload: w.isDeload })),
-    ...(exName && date === $('workoutDate').value ? [{ sets: doneSets(), unit: u, deload: isDeload }] : [])];
-  all.forEach(e => e.sets.forEach(s => {
-    if (s.working && !e.deload) working++;
-    volume += convertWeight(Number(s.weight) * Number(s.reps), e.unit, u);
-  }));
-  entries.forEach(w => {
-    if (w.isDeload) return;
-    const earlier = workouts.filter(x => !x.isDeload && x.id !== w.id && exKey(x.exercise) === exKey(w.exercise) &&
-      (x.date < w.date || (x.date === w.date && String(x.createdAt) < String(w.createdAt))));
-    if (earlier.length && (entryBest(w) || 0) > Math.max(...earlier.map(x => entryBest(x) || 0)) + 1e-6) prs++;
-  });
-  const vol = volume >= 1000 ? `${round1(volume / 1000)}k` : String(Math.round(volume));
-  return [[working, 'Working sets'], [vol, `${shortUnit()} moved`], [prs, prs === 1 ? 'New PR' : 'New PRs']];
+// Working sets each muscle got on this day (primary 1, secondary ½), with
+// the open exercise's logged sets when it belongs to this day.
+function dayMuscles(date, live) {
+  const counts = Object.fromEntries(MUSCLES.map(([m]) => [m, 0]));
+  const add = (name, n) => { const p = profileFor(name); if (n && hasMuscles(p)) addVolume(counts, p, n); };
+  dayEntries(date).forEach(w => add(w.exercise, w.sets.filter(x => x.working).length));
+  if (live) add(exName, sets.filter(x => x.done && x.working && valid(x)).length);
+  return MUSCLES.filter(([m]) => counts[m] > 0).map(([m, label]) => ({ m, label, n: counts[m] })).sort((a, b) => b.n - a.n);
+}
+
+// Optional extras (Settings → Preferences): weight moved and new PRs.
+function dayExtras(date, entries, live) {
+  const u = unit(), out = [];
+  if (settings.showVolume) {
+    let volume = 0;
+    [...entries.map(w => ({ sets: w.sets, unit: w.unit || 'lbs' })), ...(live ? [{ sets: doneSets(), unit: u }] : [])]
+      .forEach(e => e.sets.forEach(x => { volume += convertWeight(Number(x.weight) * Number(x.reps), e.unit, u); }));
+    out.push([volume >= 1000 ? `${round1(volume / 1000)}k` : String(Math.round(volume)), `${shortUnit()} moved`]);
+  }
+  if (settings.showPRs) {
+    const prs = entries.filter(w => {
+      if (w.isDeload) return false;
+      const earlier = workouts.filter(x => !x.isDeload && x.id !== w.id && exKey(x.exercise) === exKey(w.exercise) &&
+        (x.date < w.date || (x.date === w.date && String(x.createdAt) < String(w.createdAt))));
+      return earlier.length && (entryBest(w) || 0) > Math.max(...earlier.map(x => entryBest(x) || 0)) + 1e-6;
+    }).length;
+    out.push([prs, prs === 1 ? 'New PR' : 'New PRs', prs > 0]);
+  }
+  return out;
 }
 
 function renderToday() {
@@ -370,7 +411,8 @@ function renderToday() {
   $('dateLine').classList.toggle('not-today', date !== today);
 
   const entries = dayEntries(date);
-  const names = [...entries.map(w => w.exercise), ...(exName ? [exName] : [])];
+  const live = !!exName && exDate === date;   // the open exercise belongs to this day
+  const names = [...entries.map(w => w.exercise), ...(live ? [exName] : [])];
   const { title, regions } = dayTitle(date, names);
   $('dayTitle').textContent = title;
   $('daySub').textContent = names.length ? `${regions.join(' · ')}${regions.length ? ' · ' : ''}${plural(new Set(names.map(exKey)).size, 'exercise')}` : 'Nothing logged yet';
@@ -386,8 +428,23 @@ function renderToday() {
     return `<button type="button" class="day-dot${cls}" data-date="${ds}" aria-label="${longDate(ds)}${trained.has(ds) ? ', trained' : ''}" ${ds > today ? 'disabled' : ''}><span>${label}</span><i></i></button>`;
   }).join('');
 
-  $('dayStats').innerHTML = dayStats(date, entries).map(([v, l], i) =>
-    `<div class="stat"><strong${i === 2 && Number(v) > 0 ? ' class="accent"' : ''}>${v}</strong><span>${l}</span></div>`).join('');
+  // Each muscle's bar: this day's sets as a share of its weekly goal.
+  const muscles = dayMuscles(date, live);
+  $('dayMuscles').innerHTML = muscles.map(({ m, label, n }) => {
+    const goal = settings.goals[m];
+    return `<div class="dm-row"><span class="dm-name">${label}</span>
+      <span class="dm-n">${round1(n)}${goal ? `<small> / ${goal} wk</small>` : ''}</span>
+      ${goal ? `<progress max="${goal}" value="${Math.min(n, goal)}" aria-label="${label}: ${round1(n)} of ${goal} weekly sets today"></progress>` : '<span class="dm-nogoal"></span>'}</div>`;
+  }).join('');
+  $('dayMuscles').classList.toggle('hidden', !muscles.length);
+  const extras = dayExtras(date, entries, live);
+  $('dayStats').innerHTML = extras.map(([v, l, hi]) => `<div class="stat"><strong${hi ? ' class="accent"' : ''}>${v}</strong><span>${l}</span></div>`).join('');
+  $('dayStats').classList.toggle('hidden', !extras.length);
+  $('dayStats').style.setProperty('--cols', extras.length || 1);
+
+  const notes = entries.filter(w => w.note).length + (live && note ? 1 : 0);
+  $('dayNotesBtn').classList.toggle('hidden', !notes);
+  $('dayNotesBtn').querySelector('span').textContent = `${notes} ${notes === 1 ? 'note' : 'notes'}`;
 
   const rows = entries.map(w => {
     const name = findExercise(w.exercise)?.name || w.exercise, top = bestSet(w.sets);
@@ -396,13 +453,18 @@ function renderToday() {
       <span class="ex-main"><strong>${escapeHtml(name)}</strong><small>${plural(w.sets.length, 'set')} · best ${top.weight} × ${top.reps}${w.isDeload ? ' · deload' : ''}</small></span>
       <span class="pips" aria-hidden="true">${pips}</span></button>`;
   });
-  if (exName) {
+  if (live) {
     const n = sets.filter(s => s.done).length;
     rows.unshift(`<button type="button" class="ex-card live" id="resumeExercise">
       <span class="ex-main"><strong>${escapeHtml(exName)}</strong><small>In progress · ${n ? `${plural(n, 'set')} logged, ` : ''}set ${active + 1} next</small></span>
       <span class="resume">Resume</span></button>`);
   }
   $('todayList').innerHTML = rows.join('') || '<p class="empty">Nothing logged on this day yet.</p>';
+  // While an exercise is open, the main button goes back to it instead.
+  $('addExerciseBtn').innerHTML = exName
+    ? `${icon('back')}<span>Resume ${escapeHtml(exName)}</span>${exDate !== date ? `<small>${escapeHtml(shortDate(exDate))}</small>` : ''}`
+    : `${icon('plus')}<span>Add exercise</span>`;
+  $('addExerciseBtn').classList.toggle('resume-btn', !!exName);
 }
 
 /* =====================================================================
@@ -410,8 +472,10 @@ function renderToday() {
    ===================================================================== */
 function loadExercise(name) {
   exName = canonicalName(name);
+  exDate = $('workoutDate').value;
   isDeload = false;
   sore = false;
+  note = '';
   deloadDismissed = '';
   edited = false;
   const last = latestRegular(exName);
@@ -437,13 +501,15 @@ const hasProgress = () => sets.some(s => s.done) || edited;
 
 export function resetLogForm() {
   exName = '';
+  exDate = '';
   sets = [];
   active = 0;
   isDeload = false;
   sore = false;
+  note = '';
   deloadDismissed = '';
   edited = false;
-  clearInterval(rest.timer);
+  endRest();
   setMode('today');
   refreshLog();
 }
@@ -458,16 +524,17 @@ function discardExercise() {
 function finishExercise() {
   // A second tap right after saving lands on the Today screen: ignore it.
   if (Date.now() - lastSaveAt < 1500 && !exName) return;
-  const date = $('workoutDate').value, done = doneSets();
+  const date = exDate, done = doneSets();
   if (!exName) return;
   if (!done.length) { toast('Log at least one set first'); return; }
+  endRest();
 
   const exercise = canonicalName(exName);
   const before = weeklyVolume().counts;
   // The draft id makes saving idempotent: a double tap or a restored draft
   // that was already saved can't create a duplicate entry.
   if (!workouts.some(w => w.id === draftId)) {
-    workouts.push({ id: draftId, date, exercise, unit: unit(), sets: done, sore, isDeload, createdAt: new Date().toISOString() });
+    workouts.push({ id: draftId, date, exercise, unit: unit(), sets: done, sore, isDeload, ...(note ? { note } : {}), createdAt: new Date().toISOString() });
     exName = '';                       // so the re-render after saving shows Today
     saveWorkouts();
   }
@@ -513,14 +580,49 @@ function suggestion() {
   return '';
 }
 
+// When the day already has exercises: what you did right after the latest one
+// the last time you did it, then what you usually do for the day's main
+// muscle group (most-logged first). Exercises done today are left out.
+function dayPlan(date) {
+  const byTime = (a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+  const today = dayEntries(date).sort(byTime);
+  if (!today.length) return null;
+  const doneToday = new Set([...today.map(w => exKey(w.exercise)), exKey(exName)]);
+  const lastKey = exKey(today.at(-1).exercise);
+  const nameOf = k => findExercise(k)?.name || k;
+
+  let next = null;
+  const earlier = [...new Set(workouts.filter(w => w.date < date && exKey(w.exercise) === lastKey).map(w => w.date))].sort().reverse();
+  for (const d of earlier) {
+    const seq = dayEntries(d).sort(byTime).map(w => exKey(w.exercise));
+    const after = seq.slice(seq.indexOf(lastKey) + 1).find(k => !doneToday.has(k));
+    if (after) { next = { name: nameOf(after), after: nameOf(lastKey), date: d }; break; }
+  }
+
+  const { regions } = dayTitle(date, today.map(w => w.exercise));
+  const region = regions[0];
+  const counts = new Map();
+  if (region) workouts.forEach(w => {
+    const k = exKey(w.exercise);
+    if (doneToday.has(k) || (next && k === exKey(next.name))) return;
+    if ((profileFor(w.exercise)?.primary || []).some(m => muscleRegion(m) === region)) counts.set(k, (counts.get(k) || 0) + 1);
+  });
+  const usual = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k]) => nameOf(k));
+  return next || usual.length ? { next, usual, region } : null;
+}
+
 function renderPicker() {
   $('regionChips').innerHTML = REGIONS.map(r => `<button type="button" class="chip${r === region ? ' on' : ''}" data-region="${r}" aria-pressed="${r === region}">${r}</button>`).join('');
   const typed = $('exerciseSearch').value.trim(), q = exKey(typed), pool = suggestionPool().filter(e => inRegion(e.name));
   let html = '';
   if (!q) {
-    const recent = exerciseIndex().filter(e => inRegion(e.name)).slice(0, 6);
-    const rest = pool.filter(e => !recent.some(r => r.key === e.key)).sort((a, b) => a.name.localeCompare(b.name));
-    html = suggestion() + (recent.length ? `<h3>Recent</h3>${recent.map(e => pickRow(e.name)).join('')}` : '') +
+    const plan = region === 'All' ? dayPlan($('workoutDate').value) : null;
+    const shown = new Set([...(plan?.next ? [exKey(plan.next.name)] : []), ...(plan?.usual || []).map(exKey)]);
+    const recent = exerciseIndex().filter(e => inRegion(e.name) && !shown.has(e.key)).slice(0, 6);
+    const rest = pool.filter(e => !recent.some(r => r.key === e.key) && !shown.has(e.key)).sort((a, b) => a.name.localeCompare(b.name));
+    html = (plan?.next ? `<h3>Up next</h3>${pickRow(plan.next.name, `You did this after ${plan.next.after} on ${shortDate(plan.next.date)}`, ' suggest')}` : '') +
+      (plan?.usual.length ? `<h3>Your usual ${plan.region.toLowerCase()} exercises</h3>${plan.usual.map(n => pickRow(n)).join('')}` : '') +
+      (plan?.next ? '' : suggestion()) + (recent.length ? `<h3>Recent</h3>${recent.map(e => pickRow(e.name)).join('')}` : '') +
       `<h3>${region === 'All' ? 'All exercises' : region}</h3>${rest.map(e => pickRow(e.name)).join('')}`;
   } else {
     const byName = pool.filter(e => e.key.includes(q));
@@ -534,6 +636,7 @@ function renderPicker() {
 }
 
 function openPicker() {
+  $('pickerDialog').classList.remove('searching');
   $('exerciseSearch').value = '';
   region = 'All';
   renderPicker();
@@ -548,6 +651,14 @@ function choose(name) {
   if (exKey(name) !== exKey(exName)) { clearDraft(); loadExercise(name); }
   setMode('log');
   renderLog();
+}
+
+// Back to the open exercise, on the day it belongs to.
+function resume() {
+  if (!exName) return;
+  if ($('workoutDate').value !== exDate) $('workoutDate').value = exDate;
+  setMode('log');
+  refreshLog();
 }
 
 /* ---------- Details sheet ---------- */
@@ -591,8 +702,8 @@ function saveDraft() {
   try {
     if (!exName) return localStorage.removeItem(STORAGE.draft);
     localStorage.setItem(STORAGE.draft, JSON.stringify({
-      id: draftId, savedAt: new Date().toISOString(), date: $('workoutDate').value,
-      exercise: exName, unit: unit(), isDeload, sore, edited, active, sets,
+      id: draftId, savedAt: new Date().toISOString(), date: exDate,
+      exercise: exName, unit: unit(), isDeload, sore, note, edited, active, sets,
     }));
   } catch { /* storage full or unavailable: nothing else to do */ }
 }
@@ -610,10 +721,12 @@ function restoreDraft() {
   exName = String(d.exercise).trim();
   isDeload = !!d.isDeload;
   sore = !!d.sore;
+  note = String(d.note || '');
   edited = d.edited ?? true;
   sets = d.sets.map(s => ({ weight: String(s.weight ?? ''), reps: String(s.reps ?? ''), working: !!s.working, done: !!s.done, touched: !!s.touched }));
   active = Math.min(Math.max(0, Number(d.active) || 0), sets.length - 1);
   if (isDateStr(d.date)) $('workoutDate').value = d.date;
+  exDate = $('workoutDate').value;
   setMode('log');
   refreshLog();
   toast('Unfinished exercise restored');
@@ -671,7 +784,6 @@ export function initLog() {
   date.addEventListener('change', () => {
     if (!isDateStr(date.value)) date.value = localDateStr(new Date());
     refreshLog();
-    saveDraft();
   });
   $('dateLine').addEventListener('click', e => {
     if (e.target === date) return;
@@ -683,14 +795,13 @@ export function initLog() {
     if (!b || b.disabled) return;
     date.value = b.dataset.date;
     refreshLog();
-    saveDraft();
   });
   $('todayList').addEventListener('click', e => {
-    if (e.target.closest('#resumeExercise')) { setMode('log'); renderLog(); return; }
+    if (e.target.closest('#resumeExercise')) { resume(); return; }
     const row = e.target.closest('[data-edit]');
     if (row) openEntryEditor(row.dataset.edit);
   });
-  $('addExerciseBtn').addEventListener('click', openPicker);
+  $('addExerciseBtn').addEventListener('click', () => (exName ? resume() : openPicker()));
 
   // Logging screen
   $('logBack').addEventListener('click', () => { setMode('today'); renderToday(); });
@@ -712,19 +823,51 @@ export function initLog() {
     if (action === 'skip') { deloadDismissed = exKey(exName); $('deloadPrompt').classList.add('hidden'); }
   });
   initRuler();
+  $('noteBtn').addEventListener('click', () => {
+    $('noteFor').textContent = exName;
+    $('noteText').value = note;
+    $('noteDialog').showModal();
+    $('noteText').focus();
+  });
+  $('noteCancel').addEventListener('click', () => $('noteDialog').close());
+  $('noteSave').addEventListener('click', () => {
+    note = $('noteText').value.trim();
+    edited = true;
+    $('noteDialog').close();
+    renderEditor({ keepInputs: true });
+    saveDraft();
+    if (note) toast('Note saved');
+  });
+  $('dayNotesBtn').addEventListener('click', () => {
+    const date = $('workoutDate').value;
+    openDayNotes(date, exName && exDate === date && note ? [{ name: `${exName} (in progress)`, note }] : []);
+  });
   $('logSet').addEventListener('click', logSet);
   $('finishExercise').addEventListener('click', finishExercise);
 
   // Rest timer
   $('restMinus').addEventListener('click', () => adjustRest(-15));
   $('restPlus').addEventListener('click', () => adjustRest(15));
-  $('restSkip').addEventListener('click', stopRest);
-  $('restBack').addEventListener('click', stopRest);
-  $('restFinish').addEventListener('click', () => { clearInterval(rest.timer); finishExercise(); });
+  $('restSkip').addEventListener('click', startNextSet);
+  $('restBack').addEventListener('click', minimizeRest);
+  $('restPill').addEventListener('click', openRest);
+  $('restFinish').addEventListener('click', finishExercise);
   document.addEventListener('visibilitychange', () => { if (mode === 'rest') tickRest(); });
 
   // Picker
   $('exerciseSearch').addEventListener('input', renderPicker);
+  // While typing, the search box moves to the top and the sheet shrinks to the
+  // space above the keyboard, so the best matches stay in view.
+  const vv = window.visualViewport, picker = $('pickerDialog');
+  const fitViewport = () => {
+    if (!vv) return;
+    picker.style.setProperty('--vvh', `${vv.height}px`);
+    picker.style.setProperty('--vvt', `${vv.offsetTop}px`);
+  };
+  vv?.addEventListener('resize', fitViewport);
+  vv?.addEventListener('scroll', fitViewport);
+  $('exerciseSearch').addEventListener('focus', () => { fitViewport(); picker.classList.add('searching'); $('pickerList').scrollTop = 0; });
+  $('exerciseSearch').addEventListener('blur', () => { if (!$('exerciseSearch').value.trim()) picker.classList.remove('searching'); });
   $('exerciseSearch').addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
@@ -751,7 +894,7 @@ export function initLog() {
   $('switchExercise').addEventListener('click', () => { $('detailSheet').close(); openPicker(); });
   $('discardExercise').addEventListener('click', discardExercise);
   // Tapping the dimmed area outside a sheet closes it.
-  ['pickerDialog', 'detailSheet'].forEach(id => $(id).addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); }));
+  ['pickerDialog', 'detailSheet'].forEach(id => closeOnBackdrop($(id)));
 
   window.addEventListener('pagehide', saveDraft);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveDraft(); });

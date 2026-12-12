@@ -31,6 +31,8 @@
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4"/></symbol>
   <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 7h12l-3-3M17 17H5l3 3"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M14 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L13 14l-4 1 1-4z"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M10 3h4"/></symbol>
   <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M4 14h4l2-6 4 12 2-6h4"/></symbol>
   <symbol id="i-train" viewBox="0 0 24 24"><path d="M6 8v8M18 8v8M3 10v4M21 10v4M6 12h12"/></symbol>
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19h16M7 15l4-4 3 3 5-6"/></symbol>
@@ -51,8 +53,12 @@
         <p id="daySub" class="sub"></p>
       </header>
       <div class="week" id="weekStrip" aria-label="This week"></div>
+      <div class="day-muscles" id="dayMuscles"></div>
       <div class="stats" id="dayStats"></div>
-      <h3 class="list-title">Exercises</h3>
+      <div class="list-head">
+        <h3>Exercises</h3>
+        <button type="button" class="note-link hidden" id="dayNotesBtn"><svg class="icon"><use href="#i-note"/></svg><span></span></button>
+      </div>
       <div id="todayList" class="ex-list"></div>
     </div>
 
@@ -88,6 +94,7 @@
         <div class="toggles">
           <button class="toggle" id="workingToggle" type="button" aria-pressed="true">Working set</button>
           <button class="toggle" id="soreToggle" type="button" aria-pressed="false">Felt sore</button>
+          <button class="round note-btn" id="noteBtn" type="button" aria-label="Add a note"><svg class="icon"><use href="#i-note"/></svg></button>
         </div>
       </div>
     </div>
@@ -217,6 +224,14 @@
         <label class="switch"><input type="checkbox" id="showEstimate" aria-label="Show 1RM estimate while logging"><span></span></label>
       </div>
       <div class="settings-row">
+        <span>Show weight moved on Today</span>
+        <label class="switch"><input type="checkbox" id="showVolume" aria-label="Show weight moved on Today"><span></span></label>
+      </div>
+      <div class="settings-row">
+        <span>Show new PRs on Today</span>
+        <label class="switch"><input type="checkbox" id="showPRs" aria-label="Show new PRs on Today"><span></span></label>
+      </div>
+      <div class="settings-row">
         <span>1RM formula</span>
         <select id="oneRmFormula" aria-label="One rep max formula">
           <option value="epley">Epley</option>
@@ -258,7 +273,28 @@
   </nav>
 </footer>
 
+<button type="button" id="restPill" class="rest-pill hidden" aria-label="Open rest timer"><svg class="icon"><use href="#i-timer"/></svg><span id="restPillTime">2:00</span></button>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<!-- Note for the exercise being logged -->
+<dialog id="noteDialog" aria-labelledby="noteTitle">
+  <h2 id="noteTitle">Note</h2>
+  <label for="noteText" class="note-for" id="noteFor"></label>
+  <textarea id="noteText" rows="5" maxlength="1000" placeholder="How did it feel? Grip, form, pain, equipment…"></textarea>
+  <div class="dialog-actions">
+    <button type="button" class="btn ghost" id="noteCancel">Cancel</button>
+    <button type="button" class="btn primary" id="noteSave">Save note</button>
+  </div>
+</dialog>
+
+<!-- All notes for one day -->
+<dialog id="dayNotesSheet" class="sheet" aria-labelledby="dayNotesTitle">
+  <div class="sheet-top">
+    <h2 id="dayNotesTitle">Notes</h2>
+    <button type="button" class="icon-btn" id="dayNotesClose" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="sheet-body" id="dayNotesList"></div>
+</dialog>
 
 <!-- Pick or create an exercise -->
 <dialog id="pickerDialog" class="sheet full" aria-labelledby="pickerTitle">
@@ -331,6 +367,7 @@
   <label>Sets</label>
   <div id="entrySets"></div>
   <button type="button" class="link-btn" id="entryAddSet">+ Add set</button>
+  <div class="field entry-note"><label for="entryNote">Note</label><textarea id="entryNote" rows="3" maxlength="1000" placeholder="Optional"></textarea></div>
   <label class="check-row"><input type="checkbox" id="entrySore">Felt sore</label>
   <label class="check-row"><input type="checkbox" id="entryDeload">Deload session</label>
   <div class="dialog-links"><button type="button" class="link-btn danger-link" id="entryDelete">Delete entry</button></div>

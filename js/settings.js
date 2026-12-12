@@ -241,6 +241,8 @@ export function initSettings() {
     ['themeSetting', 'theme', el => el.value],
     ['unitSetting', 'unit', el => el.value],
     ['showEstimate', 'showEstimate', el => el.checked],
+    ['showVolume', 'showVolume', el => el.checked],
+    ['showPRs', 'showPRs', el => el.checked],
     ['oneRmFormula', 'formula', el => el.value],
     ['stallThreshold', 'stallThreshold', el => Number(el.value)],
     ['soreThreshold', 'soreThreshold', el => Number(el.value)],

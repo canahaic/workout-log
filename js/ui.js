@@ -37,3 +37,12 @@ export function celebrate(message) {
 
 export const progressBar = (done, goal, label) =>
   `<progress max="${goal}" value="${Math.min(done, goal)}" aria-label="${label} working sets"></progress>`;
+
+// Close a sheet when the dimmed area outside it is tapped. The tap must start
+// there too: a layout change mid-tap (like the search box moving) can make the
+// release land on the sheet's backdrop without the person aiming for it.
+export function closeOnBackdrop(dialog) {
+  let downOnBackdrop = false;
+  dialog.addEventListener('pointerdown', e => { downOnBackdrop = e.target === dialog; });
+  dialog.addEventListener('click', e => { if (e.target === dialog && downOnBackdrop) dialog.close(); downOnBackdrop = false; });
+}

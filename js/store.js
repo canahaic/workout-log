@@ -36,6 +36,8 @@ export function normalizeSettings(v) {
     formula: FORMULAS.includes(v.formula) ? v.formula : 'epley',
     unit: UNITS.includes(v.unit) ? v.unit : null,
     showEstimate: v.showEstimate !== false,
+    showVolume: v.showVolume === true,
+    showPRs: v.showPRs === true,
     theme: v.theme in THEMES ? v.theme : 'default',
     hidden: Array.isArray(v.hidden) ? [...new Set(v.hidden.map(exKey).filter(k => libraryDefault(k)))] : [],
     stallThreshold: clampInt(v.stallThreshold, 2, 6, 3),

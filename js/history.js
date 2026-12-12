@@ -4,7 +4,7 @@ import { muscleRegion } from './config.js';
 import { $, exKey, escapeHtml, sortNewest, weekday, shortDate, isDateStr } from './util.js';
 import { workouts, setWorkouts, saveWorkouts } from './store.js';
 import { profileFor, exerciseIndex, exrxLink, suggestionPool, canonicalName } from './exercises.js';
-import { toast } from './ui.js';
+import { toast, closeOnBackdrop } from './ui.js';
 
 const openDays = new Set(); // dates of expanded day cards, kept across re-renders
 
@@ -40,7 +40,22 @@ function entryHtml(w, name) {
         <button class="entry-btn danger" type="button" data-delete="${id}" aria-label="Delete ${label} entry"><svg class="icon"><use href="#i-x"/></svg></button>
       </span></div>
     <div class="entry-sets">${sets}<span class="meta">${escapeHtml(w.unit || 'lbs')}</span></div>
+    ${w.note ? `<p class="entry-note-text">${escapeHtml(w.note)}</p>` : ''}
   </div>`;
+}
+
+const noteCount = items => { const n = items.filter(w => w.note).length; return `${n} ${n === 1 ? 'note' : 'notes'}`; };
+
+// Every note for one day, each under the exercise it was written for.
+// extra: notes not saved yet (the exercise being logged), as { name, note }.
+export function openDayNotes(date, extra = []) {
+  const names = new Map(exerciseIndex().map(e => [e.key, e.name]));
+  const list = [...[...workouts].filter(w => w.date === date && w.note).sort(sortNewest).reverse()
+    .map(w => ({ name: names.get(exKey(w.exercise)) || w.exercise, note: w.note })), ...extra.filter(x => x.note)];
+  $('dayNotesTitle').textContent = `Notes · ${shortDate(date)}`;
+  $('dayNotesList').innerHTML = list.map(x => `<div class="day-note"><strong>${escapeHtml(x.name)}</strong><p>${escapeHtml(x.note)}</p></div>`).join('')
+    || '<p class="empty">No notes on this day.</p>';
+  $('dayNotesSheet').showModal();
 }
 
 function renderDays(el, days, emptyText) {
@@ -53,7 +68,7 @@ function renderDays(el, days, emptyText) {
         <div class="day-head"><strong>${escapeHtml(dayTitle(date, items))}</strong><span class="day-date">${shortDate(date)}</span><svg class="icon chevron"><use href="#i-chevron"/></svg></div>
         <div class="day-list">${[...new Set(items.map(nameOf))].map(escapeHtml).join(' · ')}</div>
       </summary>
-      <div class="day-body">${items.map(w => entryHtml(w, nameOf(w))).join('')}</div>
+      <div class="day-body">${items.some(w => w.note) ? `<button type="button" class="note-link" data-notes="${date}"><svg class="icon"><use href="#i-note"/></svg>${noteCount(items)}</button>` : ''}${items.map(w => entryHtml(w, nameOf(w))).join('')}</div>
     </details>`).join('');
 }
 
@@ -66,7 +81,8 @@ export function renderHistory() {
 
 // Edit / delete buttons and open/closed days.
 function onListClick(e) {
-  const edit = e.target.closest('[data-edit]'), del = e.target.closest('[data-delete]');
+  const edit = e.target.closest('[data-edit]'), del = e.target.closest('[data-delete]'), notes = e.target.closest('[data-notes]');
+  if (notes) return openDayNotes(notes.dataset.notes);
   if (edit) openEntryEditor(edit.dataset.edit);
   if (del && confirm('Delete this exercise entry?')) {
     setWorkouts(workouts.filter(w => w.id !== del.dataset.delete));
@@ -112,6 +128,7 @@ export function openEntryEditor(id) {
   $('entryDate').value = w.date;
   $('entryUnit').value = w.unit === 'kg' ? 'kg' : 'lbs';
   $('entrySore').checked = !!w.sore;
+  $('entryNote').value = w.note || '';
   $('entryDeload').checked = !!w.isDeload;
   $('entrySets').innerHTML = '';
   (w.sets?.length ? w.sets : [{}]).forEach(entrySetRow);
@@ -133,6 +150,7 @@ function saveEntryEditor() {
   Object.assign(w, {
     exercise: canonicalName(typed), date, unit: $('entryUnit').value, sets,
     sore: $('entrySore').checked, isDeload: $('entryDeload').checked,
+    note: $('entryNote').value.trim(),
   });
   $('entryDialog').close();
   saveWorkouts();
@@ -148,6 +166,8 @@ function deleteEntryFromEditor() {
 }
 
 export function initHistory() {
+  $('dayNotesClose').addEventListener('click', () => $('dayNotesSheet').close());
+  closeOnBackdrop($('dayNotesSheet'));
   $('historyList').addEventListener('click', onListClick);
   $('historyList').addEventListener('toggle', onDayToggle, true); // toggle doesn't bubble
   $('historyFilter').addEventListener('input', renderHistory);
