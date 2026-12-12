@@ -2,8 +2,8 @@
 // the service worker.
 import { $ } from './util.js';
 import { onChange, saveSettings } from './store.js';
-import { nav } from './ui.js';
-import { initLog, refreshLog } from './log.js';
+import { nav, toast } from './ui.js';
+import { initLog, refreshLog, showToday } from './log.js';
 import { initHistory, renderHistory } from './history.js';
 import { initCharts, renderCharts } from './charts.js';
 import { initSettings, renderSettings, openEditor, applyTheme } from './settings.js';
@@ -38,6 +38,25 @@ $('openSettings').addEventListener('click', () => show('settings'));
 $('closeSettings').addEventListener('click', () => show(lastTab));
 document.addEventListener('edit-muscles', e => openEditor(e.detail));
 window.addEventListener('resize', () => { if (nav.view === 'progress') renderCharts(); });
+
+// Phone back button. The app keeps one spare history step (added on a tap, as
+// Android ignores steps added without one). Each back press uses it up:
+// an open sheet closes, any other screen returns to Train home, and on Train
+// home the first press shows a hint and a second press within 2 s closes the app.
+let armed = false;
+let lastHomeBack = 0;
+const isHome = () => nav.view === 'train' && document.body.dataset.mode === 'today' && !document.querySelector('dialog[open]');
+const arm = () => { if (!armed) { history.pushState({ app: true }, ''); armed = true; } };
+document.addEventListener('click', arm);
+window.addEventListener('popstate', () => {
+  armed = false;
+  const open = [...document.querySelectorAll('dialog[open]')].pop();
+  if (open) open.close();
+  else if (!isHome()) { if (nav.view !== 'train') show('train'); showToday(); }
+  else if (Date.now() - lastHomeBack < 2000) { history.back(); return; } // leave the app
+  else { lastHomeBack = Date.now(); toast('Press back again to close'); }
+  arm();
+});
 
 saveSettings({ quiet: true }); // persists settings converted from older versions
 applyTheme();

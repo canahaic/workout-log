@@ -752,6 +752,13 @@ export function onUnitChanged() {
   refreshLog();
 }
 
+// Back to the Today screen (used by the phone's back button). An exercise in
+// progress stays open, and a running rest timer keeps going as the small pill.
+export function showToday() {
+  setMode('today');
+  renderToday();
+}
+
 /* ---------- Weight ruler: drag sideways, or arrow keys ---------- */
 function initRuler() {
   const ruler = $('ruler');
