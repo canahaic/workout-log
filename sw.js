@@ -1,5 +1,5 @@
 // Change this version whenever you publish an app update.
-const CACHE_NAME = 'workout-log-v16';
+const CACHE_NAME = 'workout-log-v17';
 const APP_FILES = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const APP_FILES = [
   './icon-192.png',
   './icon-512.png',
   './css/style.css',
+  './css/themes.css',
   './js/theme-boot.js',
   './js/app.js',
   './js/config.js',

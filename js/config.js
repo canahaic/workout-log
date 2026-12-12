@@ -9,7 +9,12 @@ export const STORAGE = {
 
 export const FORMULAS = ['epley', 'brzycki', 'lander'];
 export const UNITS = ['lbs', 'kg'];
-export const THEMES = { default: '#0b1112', amoled: '#000000', light: '#f2f6f6' }; // theme → browser bar color
+// theme → browser bar color. New themes also need a block in css/themes.css
+// and an option in the Theme menu (index.html).
+export const THEMES = {
+  default: '#0b1112', amoled: '#000000', light: '#f2f6f6',
+  desktop: '#000080', aerobics: '#fff4d6', lcd: '#9bbc0f', chrome: '#1d2228',
+};
 export const LBS_PER_KG = 2.20462262;
 export const SECONDARY_WEIGHT = 0.5;      // fractional set counting (Pelland et al., 2026)
 export const SESSION_REGRESSION = 0.025;  // a 2.5% drop in best estimated 1RM counts as a dip

@@ -5,6 +5,7 @@ A small, phone-friendly workout tracker. It stores workout entries in the browse
 ## Features
 - Log one exercise at a time, one set at a time: drag the weight ruler (or tap the number to type), tap reps ±, then **Log set**. Sets are prefilled from last time.
 - Built for one thumb: everything you touch mid-set sits at the bottom of the screen.
+- Seven themes in **Settings → Preferences**: Teal, Black (AMOLED), Light, Desktop '95, Aerobics, Pocket LCD and Chrome.
 - Rest timer starts after each set (adjustable in **Settings → Training**, or off) and vibrates when rest is over.
 - Today screen: the day's workout, this week at a glance, and the working sets each muscle got that day, with a bar showing that day's share of its weekly goal. Weight moved and new PRs can be switched on in **Settings → Preferences**.
 - An exercise in progress belongs to the day you started it; the main button becomes **Resume** until you finish or discard it.
@@ -31,7 +32,8 @@ The app is plain HTML, CSS and JavaScript modules: no build step, no dependencie
 
 ```
 index.html          page markup only (no inline styles or scripts)
-css/style.css       all styles, including the three themes
+css/style.css       all styles, plus the Teal, Black (AMOLED) and Light themes
+css/themes.css      Desktop '95, Aerobics, Pocket LCD and Chrome themes (fonts, buttons, motion)
 sw.js               service worker: offline support and auto-update
 js/
   theme-boot.js     applies the saved theme before first paint
