@@ -44,6 +44,8 @@ export function normalizeSettings(v) {
     soreThreshold: clampInt(v.soreThreshold, 2, 4, 2),
     restSeconds: clampInt(v.restSeconds, 0, 600, 120),
     recentWeeks: clampInt(v.recentWeeks, 1, 26, 4),        // window for "recent best" comparisons
+    bodyweight: Number(v.bodyweight) > 0 ? Number(v.bodyweight) : '',   // for bodyweight exercises; '' = not given
+    bodyweightUnit: UNITS.includes(v.bodyweightUnit) ? v.bodyweightUnit : (UNITS.includes(v.unit) ? v.unit : 'lbs'),
     backupDays: clampInt(v.backupDays, 0, 90, 7),          // backup reminder interval, 0 = off
     lastBackup: typeof v.lastBackup === 'string' ? v.lastBackup : '',
     backupSnooze: typeof v.backupSnooze === 'string' ? v.backupSnooze : '',

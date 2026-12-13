@@ -5,6 +5,7 @@ import { $, exKey, escapeHtml, sortNewest, weekday, shortDate, isDateStr } from 
 import { workouts, setWorkouts, saveWorkouts } from './store.js';
 import { profileFor, exerciseIndex, exrxLink, suggestionPool, canonicalName } from './exercises.js';
 import { toast, closeOnBackdrop, swipeDown } from './ui.js';
+import { entryKind, formatSet } from './analysis.js';
 
 const openDays = new Set(); // dates of expanded day cards, kept across re-renders
 
@@ -30,7 +31,7 @@ function dayTitle(date, items) {
 }
 
 function entryHtml(w, name) {
-  const sets = w.sets.map(s => `<span class="set-chip${s.working ? ' w' : ''}">${s.weight} × ${s.reps}</span>`).join('');
+  const sets = w.sets.map(s => `<span class="set-chip${s.working ? ' w' : ''}">${escapeHtml(formatSet(s, entryKind(w), !!w.side))}</span>`).join('');
   const badges = (w.isDeload ? '<span class="badge">Deload</span>' : '') + (w.sore ? '<span class="badge warn">Sore</span>' : '');
   const id = escapeHtml(w.id), label = escapeHtml(name);
   return `<div class="entry">
@@ -96,14 +97,15 @@ function onDayToggle(e) {
 }
 
 /* ---------- Editing a past entry ---------- */
+let editingKind = 'weight';   // how the entry being edited is measured
 let editingId = '';
 
 function entrySetRow(s = {}) {
   const row = document.createElement('div');
   row.className = 'entry-set';
   row.innerHTML = `<span class="setnum"></span>
-    <input class="weight-input" type="number" min="0" step="any" inputmode="decimal" aria-label="Weight" placeholder="0" value="${escapeHtml(s.weight ?? '')}">
-    <input class="reps-input" type="number" min="0" step="1" inputmode="numeric" aria-label="Reps" placeholder="0" value="${escapeHtml(s.reps ?? '')}">
+    <input class="weight-input" type="number" ${editingKind === 'bodyweight' ? '' : 'min="0" '}step="any" inputmode="decimal" aria-label="${editingKind === 'weight' ? 'Weight' : 'Added weight'}" placeholder="${editingKind === 'weight' ? 'weight' : '+ kg/lb'}" value="${escapeHtml(s.weight ?? '')}">
+    <input class="reps-input" type="number" min="0" step="1" inputmode="numeric" aria-label="${editingKind === 'time' ? 'Seconds' : 'Reps'}" placeholder="${editingKind === 'time' ? 'secs' : 'reps'}" value="${escapeHtml(s.reps ?? '')}">
     <button type="button" class="work-toggle" aria-pressed="${!!s.working}">W</button>
     <button type="button" class="remove-set" aria-label="Remove set">×</button>`;
   $('entrySets').appendChild(row);
@@ -123,6 +125,8 @@ export function openEntryEditor(id) {
   const w = workouts.find(x => x.id === id);
   if (!w) return;
   editingId = id;
+  editingKind = entryKind(w);
+  $('entrySetsLabel').textContent = { weight: 'Sets (weight × reps)', bodyweight: 'Sets (added weight × reps; 0 = bodyweight)', time: 'Sets (added weight · seconds held)' }[editingKind];
   $('entryName').value = canonicalName(w.exercise);
   $('entryNames').innerHTML = suggestionPool().map(e => `<option value="${escapeHtml(e.name)}"></option>`).join('');
   $('entryDate').value = w.date;
@@ -143,7 +147,7 @@ function saveEntryEditor() {
     weight: Number(r.querySelector('.weight-input').value),
     reps: Number(r.querySelector('.reps-input').value),
     working: entryRowWorking(r),
-  })).filter(s => Number.isFinite(s.weight) && s.weight >= 0 && Number.isFinite(s.reps) && s.reps > 0);
+  })).filter(s => Number.isFinite(s.weight) && (editingKind === 'bodyweight' || s.weight >= 0) && Number.isFinite(s.reps) && s.reps > 0);
   if (!typed) return alert('Enter an exercise name.');
   if (!isDateStr(date)) return alert('Pick a date.');
   if (!sets.length) return alert('Keep at least one set with reps, or delete the entry instead.');

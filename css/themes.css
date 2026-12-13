@@ -104,6 +104,13 @@
 [data-theme="desktop"] .num-input:focus { color: #000080; }
 [data-theme="desktop"] .ruler { -webkit-mask-image: none; mask-image: none; }
 [data-theme="desktop"] .tick, [data-theme="desktop"] .tick.major { background: #000; }
+/* Muscle chips: primary = pressed and navy; secondary = pressed with a navy bar */
+[data-theme="desktop"] .muscle-chip.is-primary { background: #000080; color: #fff; border-color: #000 #fff #fff #000; box-shadow: inset 1px 1px #000; }
+[data-theme="desktop"] .muscle-chip.is-secondary { color: #000080; font-weight: 700; border-color: #000 #fff #fff #000; box-shadow: inset 1px 1px #808080, inset 0 -5px 0 #000080; }
+[data-theme="desktop"] .seg { background: #fff; border: 2px solid; border-color: #808080 #fff #fff #808080; }
+[data-theme="desktop"] .seg button[aria-checked="true"] { background: #000080; color: #fff; }
+/* Dialog title bars: room for the text */
+[data-theme="desktop"] dialog > h2 { line-height: 1.4; min-height: 30px; box-sizing: border-box; }
 [data-theme="desktop"] .ruler-mark { background: #000080; width: 4px; }
 [data-theme="desktop"] .round.encourage { color: #000080; animation: dos-blink 1s steps(1) infinite; }
 @keyframes dos-blink { 50% { outline: 2px dotted #000080; outline-offset: -8px; } }
@@ -199,6 +206,10 @@
 [data-theme="aerobics"] .chip.on { background: #ffd23f; color: #2b1a6b; }
 [data-theme="aerobics"] .chip-row .chip.on, [data-theme="aerobics"] .muscle-chip.is-primary { background: #ff3d8b; color: #2b1a6b; }
 [data-theme="aerobics"] .note-btn.has-note { background: #00c2c7; color: #2b1a6b; }
+[data-theme="aerobics"] .muscle-chip.is-secondary { background: #fff; border-style: dashed; box-shadow: inset 0 -6px 0 #00c2c7, 0 4px 0 #2b1a6b; font-weight: 800; }
+[data-theme="aerobics"] .sheet-bottom .chips, [data-theme="aerobics"] .chips { padding-top: 2px; padding-bottom: 8px; }
+[data-theme="aerobics"] .seg { border: 3px solid #2b1a6b; background: #fff; }
+[data-theme="aerobics"] .seg button[aria-checked="true"] { background: #ff3d8b; color: #2b1a6b; }
 [data-theme="aerobics"] .round.encourage { background: #00c2c7; color: #2b1a6b; animation: bop 1.1s var(--ease) infinite; }
 @keyframes bop { 0%, 100% { transform: rotate(0) scale(1); } 25% { transform: rotate(-8deg) scale(1.08); } 50% { transform: rotate(6deg) scale(1.08); } 75% { transform: rotate(0) scale(1); } }
 
@@ -290,6 +301,10 @@
   background: #0f380f; color: #9bbc0f;
 }
 [data-theme="lcd"] .set-row.active :is(.set-n, .set-v, .now, .set-del, .icon) { color: #9bbc0f; }
+[data-theme="lcd"] .muscle-chip.is-secondary { background: #8bac0f; border-style: dashed; box-shadow: inset 0 -5px 0 #0f380f, 3px 3px 0 rgba(15, 56, 15, .25); font-weight: 700; }
+[data-theme="lcd"] .sheet-bottom .chips, [data-theme="lcd"] .chips { padding-top: 2px; padding-bottom: 6px; }
+[data-theme="lcd"] .seg { border: 2px solid #0f380f; background: #9bbc0f; }
+[data-theme="lcd"] .seg button[aria-checked="true"] { background: #0f380f; color: #9bbc0f; }
 [data-theme="lcd"] .btn.primary .icon { color: #9bbc0f; }
 [data-theme="lcd"] .btn.ghost .icon { color: #0f380f; }
 [data-theme="lcd"] :is(.btn, .icon-btn, .round, .toggle, .chip, .tab, .pill-btn, .muscle-chip):active { background: #306230; color: #9bbc0f; transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(15, 56, 15, .25); }
@@ -392,6 +407,10 @@
 }
 [data-theme="chrome"] .tab.active .icon { filter: drop-shadow(0 0 4px rgba(125, 255, 106, .8)); }
 [data-theme="chrome"] .round { background: radial-gradient(circle at 35% 30%, #8a96a3, #3a434d 45%, #15191d); }
+[data-theme="chrome"] button.muscle-chip.is-primary.is-primary { color: #041204; background: #7dff6a; text-shadow: none; box-shadow: 0 0 10px rgba(125, 255, 106, .6); }
+[data-theme="chrome"] .muscle-chip.is-secondary { color: #7dff6a; border: 1px dashed #7dff6a; box-shadow: var(--metal-edge), inset 0 -4px 0 #3fbf3f; text-shadow: 0 0 6px rgba(125, 255, 106, .6); }
+[data-theme="chrome"] .seg { background: var(--lcd); border: 1px solid #000; }
+[data-theme="chrome"] .seg button[aria-checked="true"] { background: var(--metal); color: #7dff6a; text-shadow: 0 0 8px rgba(125, 255, 106, .7); box-shadow: var(--metal-edge); }
 [data-theme="chrome"] .round.encourage { color: #7dff6a; border-color: #7dff6a; }
 
 /* LCD readouts: fields, the big numbers and the ruler */

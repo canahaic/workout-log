@@ -191,6 +191,9 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: calc(3px
 .dock-actions { display: none; gap: 10px; padding: 14px 0 12px; }
 .dock-actions .btn { flex: 1; }
 .dock-actions .btn.ghost { flex: 0 0 30%; }
+/* Finish shows how many sets are logged */
+.dock-actions .btn.finish-btn { flex-direction: column; gap: 0; line-height: 1.15; }
+.finish-btn small { font-size: 12px; font-weight: 500; color: var(--muted); }
 /* Back / minimize: a square-ish key at the far left, under the thumb */
 .dock-actions .btn.dock-back { flex: 0 0 64px; padding: 0; }
 .dock-actions .btn.dock-back .icon { width: 24px; height: 24px; color: var(--text); }
@@ -267,6 +270,15 @@ body[data-active="train"]:not([data-mode="today"]) .tabbar { display: none; }
 .estimate .icon { width: 16px; height: 16px; }
 #liveEstimateStatus { margin-left: auto; }
 #liveEstimateStatus.good { color: var(--accent-text); }
+.bw-prompt { margin-top: 0; margin-bottom: 12px; }
+.bw-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.bw-row .btn { height: 44px; }
+.bw-field { position: relative; display: flex; align-items: center; flex: 1; margin: 0; }
+.bw-field input { padding-right: 40px; }
+.bw-field span { position: absolute; right: 14px; color: var(--muted); font-size: 14px; pointer-events: none; }
+.bw-field.small { flex: 0 0 120px; }
+.bw-field.small input { height: 40px; border-radius: calc(12px * var(--round)); }
+.row-label { margin: 0; color: var(--text); font-size: 14px; }
 .chip-hint, .tip, .notice { margin-top: 12px; padding: 12px 14px; border-radius: calc(14px * var(--round)); font-size: 14px; line-height: 1.4; }
 .chip-hint { display: flex; align-items: center; gap: 10px; background: var(--accent-soft); color: var(--accent-text); }
 .chip-hint .icon { color: var(--accent); }
@@ -316,6 +328,10 @@ body[data-active="train"]:not([data-mode="today"]) .tabbar { display: none; }
 .tick b { position: absolute; top: 26px; left: 50%; transform: translateX(-50%); color: var(--muted); font: 500 calc(12px * var(--num-scale)) var(--num); }
 .ruler-mark { position: absolute; left: 50%; top: 0; width: 3px; height: 34px; margin-left: -1.5px; border-radius: calc(2px * var(--round)); background: var(--accent); pointer-events: none; }
 .reps-row { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: 16px; }
+.hold-btn { width: 100%; height: 52px; margin-top: 16px; }
+.hold-btn .icon { color: var(--accent); }
+.hold-btn.running { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+.hold-btn.running .icon { color: var(--accent-ink); }
 .toggles { display: grid; grid-template-columns: 1fr 1fr 48px 48px; gap: 10px; width: 100%; margin-top: 18px; }
 .note-btn { width: 48px; height: 48px; color: var(--soft); }
 .note-btn.has-note { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
@@ -499,6 +515,16 @@ dialog > .meta { margin: 0 0 10px; }
 .muscle-chip.is-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .muscle-chip.is-secondary { background: var(--accent-soft); border: 1px dashed var(--accent); color: var(--accent-text); }
 .muscle-chip.is-secondary::after { content: ' ½'; }
+/* Exercise type: a three-way switch */
+.seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--surface2); border: 1px solid var(--line2); border-radius: calc(14px * var(--round)); }
+.seg button { min-height: 40px; padding: 4px 6px; border-radius: calc(10px * var(--round)); color: var(--soft); font-size: 13px; font-weight: 600; line-height: 1.2; }
+.seg button[aria-checked="true"] { background: var(--accent); color: var(--accent-ink); }
+.seg-note { margin: 6px 0 0; }
+.side-row { margin-bottom: 14px; }
+/* Finish prompt */
+.finish-text { margin: -4px 0 16px; }
+.finish-actions { display: grid; gap: 10px; }
+.finish-actions .link-btn { justify-self: center; }
 .entry-grid { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
 .entry-set { display: grid; grid-template-columns: 18px 1fr 1fr 42px 32px; align-items: center; gap: 6px; margin: 6px 0; }
 .entry-set .setnum { color: var(--muted); font-size: 13px; text-align: center; }

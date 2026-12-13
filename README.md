@@ -4,6 +4,12 @@ A small, phone-friendly workout tracker. It stores workout entries in the browse
 
 ## Features
 - Log one exercise at a time, one set at a time: drag the weight ruler (or tap the number to type), tap reps ±, then **Log set**. Sets are prefilled from last time.
+- Three kinds of exercise, set per exercise in **Settings → Exercises**:
+  - **Weight × reps**: the usual.
+  - **Bodyweight** (pull-ups, dips, push-ups…): log added weight (0 = bodyweight, negative = assisted) and reps. Your bodyweight (asked once, optional, also in **Settings → Training**) is saved with each entry so strength estimates stay fair as it changes; leaving it blank still logs.
+  - **Timed hold** (planks, wall sits…): log seconds, with optional added weight; a stopwatch can time the hold for you.
+  - Unilateral exercises can be marked **one side at a time**, so sets read "per side".
+- **Finish** shows how many sets you've logged. If the set on screen has values you entered but haven't logged, it asks whether to log it first.
 - Built for one thumb: everything you touch often sits at the bottom of the screen: the four tabs (Train, Progress, History, Settings), back and minimize keys, and the exercise picker's filters, search and close button. Panels and the rest timer also close with a swipe down.
 - Seven themes in **Settings → Preferences**: Teal, Black (AMOLED), Light, Desktop '95, Aerobics, Pocket LCD and Chrome.
 - Progress is judged against your best estimated 1RM from the last few weeks (4 by default, **Settings → Training**), not just last time. Fresh sessions are compared with fresh ones, and an exercise done after other work for the same muscle that day with similar sessions. This drives the glowing + buttons, the hints and stall tracking.
@@ -25,7 +31,7 @@ A small, phone-friendly workout tracker. It stores workout entries in the browse
 - Estimated 1RM progress graphs for every exercise, filterable by typing.
 - 14 tracked muscle groups (chest, front/side/rear delts, lats, upper back, biceps, triceps, forearms, abs, quads, hamstrings, glutes, calves).
 - Each exercise has up to two primary muscles and any number of secondary muscles. A working set counts as 1 set for each primary muscle and ½ set for each secondary muscle (fractional counting, Pelland et al., *Sports Medicine*, 2026).
-- Built-in library of ~60 common exercises with default muscle groups, searchable by name or muscle group (e.g. "chest", "delts", "legs"); edit any of them or add your own in **Settings → Exercises**.
+- Built-in library of ~100 common exercises with default muscle groups, searchable by name or muscle group (e.g. "chest", "delts", "legs"); edit any of them or add your own in **Settings → Exercises**.
 - Weekly working-set goals per muscle (research suggests roughly 10–20 sets per muscle per week), with a live countdown while logging and a small celebration when you hit one.
 - Export/import a JSON backup (workouts, muscle groups and goals).
 - Installable as a home-screen web app on supported phones.

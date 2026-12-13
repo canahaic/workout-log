@@ -1,8 +1,8 @@
 // The Settings screen: weekly goals, progress & recovery, the exercise list
 // and editor dialog, preferences, and remembering which sections are open.
 import { MUSCLES, MUSCLE_IDS, THEMES } from './config.js';
-import { $, exKey, escapeHtml, round1, plural, entries } from './util.js';
-import { settings, saveSettings, saveWorkouts, uiState, saveUiState } from './store.js';
+import { $, exKey, escapeHtml, round1, plural, entries, convertWeight } from './util.js';
+import { settings, saveSettings, saveWorkouts, uiState, saveUiState, unit } from './store.js';
 import { LIBRARY_NAMES, libraryDefault, isLibraryEntry, cleanUrl, sameMuscles } from './library.js';
 import {
   profileFor, hasMuscles, muscleSummary, matchesSearch, exrxLink, isHidden,
@@ -70,7 +70,7 @@ function renderExerciseList() {
     const tag = settings.exercises[key] ? (lib ? 'edited' : 'custom') : lib && !isLibraryEntry(key) ? 'alias' : '';
     return `<div class="ex-row">
       <button type="button" class="ex-main" data-name="${escapeHtml(name)}">${escapeHtml(name)}${tag ? `<span class="tag">${tag}</span>` : ''}
-        <small>${hasMuscles(p) ? escapeHtml(muscleSummary(p)) : 'No muscles set · tap to choose'}${n ? ` · ${n} logged` : ''}</small></button>
+        <small>${hasMuscles(p) ? escapeHtml(muscleSummary(p)) : 'No muscles set · tap to choose'}${TYPE_LABEL[p?.type] ? ` · ${TYPE_LABEL[p.type]}` : ''}${p?.side ? ' · per side' : ''}${n ? ` · ${n} logged` : ''}</small></button>
       ${exrxLink(name, '↗', 'ex-link')}
     </div>`;
   };
@@ -87,15 +87,24 @@ function onExerciseListClick(e) {
 }
 
 /* ---------- Exercise editor dialog: name, muscles, ExRx link ---------- */
-const editor = { key: '', name: '', isNew: false, primary: [], secondary: [], original: null };
+const TYPE_LABEL = { bodyweight: 'bodyweight', time: 'timed hold' };
+const TYPE_NOTE = {
+  weight: 'Log weight and reps.',
+  bodyweight: 'Log reps; weight is extra load (a belt or vest), 0 for none, negative for an assisted machine.',
+  time: 'Log seconds held, with optional extra weight. A stopwatch can time the hold for you.',
+};
+const editor = { key: '', name: '', isNew: false, primary: [], secondary: [], type: 'weight', side: false, original: null };
 
 export function openEditor(name, { isNew = false } = {}) {
   name = String(name || '').trim();
   const p = (!isNew && profileFor(name)) || { primary: [], secondary: [] };
   Object.assign(editor, {
     key: exKey(name), name: (!isNew && findExercise(name)?.name) || name, isNew,
-    primary: [...p.primary], secondary: [...p.secondary], original: { primary: [...p.primary], secondary: [...p.secondary] },
+    primary: [...p.primary], secondary: [...p.secondary], type: p.type || 'weight', side: !!p.side,
+    original: { primary: [...p.primary], secondary: [...p.secondary], type: p.type || 'weight', side: !!p.side },
   });
+  $('dialogSide').checked = editor.side;
+  renderType();
   const libUrl = !isNew && libraryDefault(editor.key)?.url;
   $('dialogTitle').textContent = isNew ? 'New exercise' : 'Edit exercise';
   $('dialogName').value = editor.name;
@@ -123,6 +132,12 @@ function updateRenameNote() {
     : '';
   note.textContent = text;
   note.classList.toggle('hidden', !text);
+}
+
+// "Measured by": weight × reps, bodyweight, or a timed hold.
+function renderType() {
+  document.querySelectorAll('#dialogType [data-type]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.type === editor.type)));
+  $('dialogTypeNote').textContent = TYPE_NOTE[editor.type];
 }
 
 function renderMuscleChips() {
@@ -153,20 +168,22 @@ function saveEditor() {
   const name = $('dialogName').value.trim(), key = exKey(name), url = $('dialogUrl').value.trim();
   if (!key) return alert('Give the exercise a name.');
   if (url && !cleanUrl(url)) return alert('The ExRx link should start with http:// or https://');
-  let primary = editor.primary, secondary = editor.secondary, link = url;
+  let primary = editor.primary, secondary = editor.secondary, link = url, type = editor.type, side = $('dialogSide').checked;
   if (!editor.isNew && name !== editor.name) {
     const other = mergeTarget(name);
     if (other && !confirm(`“${other.name || name}” already exists. Merge “${editor.name}” into it? All entries will use the name “${name}”.`)) return;
-    // Merging without touching the muscles keeps the existing exercise's muscles and link.
+    // Merging without touching the muscles keeps the existing exercise's muscles and link
+    // (and its type, unless you changed that too).
     if (other && sameMuscles(editor.original, editor)) {
       const target = profileFor(name);
       ({ primary = [], secondary = [] } = target || {});
       link ||= settings.exercises[key]?.url;
+      if (type === editor.original.type && side === editor.original.side && target) ({ type = 'weight', side = false } = target);
     }
     renameExercise(editor.key, name);
     onExerciseRenamed(editor.key, name);
   }
-  storeProfile(name, primary, secondary, link);
+  storeProfile(name, primary, secondary, link, type, side);
   $('exerciseDialog').close();
   saveSettings({ quiet: true });
   saveWorkouts();
@@ -209,7 +226,15 @@ function initFolds() {
   });
 }
 
+// Shown in the current unit; stored with the unit it was entered in.
+function renderBodyweight() {
+  const bw = Number(settings.bodyweight);
+  $('bodyweightSetting').value = bw > 0 ? round1(convertWeight(bw, settings.bodyweightUnit || 'lbs', unit())) : '';
+  $('bodyweightUnit').textContent = unit() === 'lbs' ? 'lb' : 'kg';
+}
+
 export function renderSettings() {
+  renderBodyweight();
   renderGoals();
   renderRecovery();
   renderExerciseList();
@@ -230,6 +255,10 @@ export function initSettings() {
   $('exerciseList').addEventListener('click', onExerciseListClick);
   $('addExercise').addEventListener('click', () => openEditor($('exerciseFilter').value, { isNew: true }));
   $('muscleGrid').addEventListener('click', onChipClick);
+  $('dialogType').addEventListener('click', e => {
+    const b = e.target.closest('[data-type]');
+    if (b) { editor.type = b.dataset.type; renderType(); }
+  });
   $('dialogName').addEventListener('input', updateRenameNote);
   $('dialogSave').addEventListener('click', saveEditor);
   $('dialogCancel').addEventListener('click', () => $('exerciseDialog').close());
@@ -259,6 +288,12 @@ export function initSettings() {
       if (key === 'unit') onUnitChanged();
       saveSettings();
     });
+  });
+  $('bodyweightSetting').addEventListener('change', e => {
+    const v = Number(e.target.value);
+    settings.bodyweight = v > 0 ? round1(v) : '';
+    settings.bodyweightUnit = unit();
+    saveSettings();
   });
   initFolds();
 }

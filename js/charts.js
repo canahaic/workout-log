@@ -1,9 +1,9 @@
 // The Progress screen: one estimated-1RM line chart per exercise.
 import { MUSCLES } from './config.js';
-import { $, exKey, escapeHtml, round1, plural, formatWeight, shortDate } from './util.js';
+import { $, exKey, escapeHtml, round1, plural, shortDate } from './util.js';
 import { workouts, unit } from './store.js';
 import { profileFor, exerciseIndex, matchesSearch, exrxLink } from './exercises.js';
-import { entryBest, formulaName } from './analysis.js';
+import { entryBest, formulaName, entryKind, formatScore } from './analysis.js';
 
 // Best estimate per day from regular sessions, in the current unit.
 function chartData(key) {
@@ -15,6 +15,8 @@ function chartData(key) {
   });
   return [...byDate].map(([date, value]) => ({ date, value })).sort((a, b) => a.date.localeCompare(b.date));
 }
+// How an exercise's chart is measured: by its latest entry (holds chart seconds).
+const chartKind = key => entryKind([...workouts].filter(w => exKey(w.exercise) === key).sort((a, b) => b.date.localeCompare(a.date))[0]);
 
 function drawChart(canvas, data) {
   const ctx = canvas.getContext('2d');
@@ -80,15 +82,16 @@ export function renderCharts() {
     : q ? `Showing ${shown.length} of ${plural(all.length, 'exercise')}` : '';
   $('chartList').innerHTML = all.length && !shown.length ? '<div class="empty">No exercises match.</div>' : shown.map((e, i) => {
     const latest = e.data[e.data.length - 1].value, change = latest - e.data[0].value;
-    const best = Math.max(...e.data.map(d => d.value));
+    const best = Math.max(...e.data.map(d => d.value)), kind = chartKind(e.key), fs = v => formatScore(v, kind, u);
+    const delta = kind === 'time' ? `${change >= 0 ? '+' : ''}${Math.round(change)} s` : `${change >= 0 ? '+' : ''}${round1(change).toFixed(1)} ${u}`;
     return `<div class="chart-card">
-      <div class="chart-head"><strong>${exrxLink(e.name)}</strong><strong class="accent">${formatWeight(latest, u)}</strong></div>
-      <div class="meta">${plural(e.data.length, 'session')} · ${change >= 0 ? '+' : ''}${round1(change).toFixed(1)} ${u} since first · all-time best ${formatWeight(best, u)}</div>
-      <canvas data-chart="${i}" aria-label="Estimated one rep max progress for ${escapeHtml(e.name)}"></canvas>
+      <div class="chart-head"><strong>${exrxLink(e.name)}</strong><strong class="accent">${fs(latest)}</strong></div>
+      <div class="meta">${plural(e.data.length, 'session')} · ${delta} since first · all-time best ${fs(best)}${kind === 'time' ? ' · longest hold' : kind === 'bodyweight' ? ' · incl. bodyweight' : ''}</div>
+      <canvas data-chart="${i}" aria-label="${kind === 'time' ? 'Hold time' : 'Estimated one rep max'} progress for ${escapeHtml(e.name)}"></canvas>
     </div>`;
   }).join('');
   $('chartList').querySelectorAll('canvas').forEach(c => drawChart(c, shown[Number(c.dataset.chart)].data));
-  $('chartLegend').textContent = all.length ? `${formulaName()} formula · best set per session · ringed point = all-time best · deloads excluded` : '';
+  $('chartLegend').textContent = all.length ? `${formulaName()} formula · best set per session (holds: longest, more with added weight) · ringed point = all-time best · deloads excluded` : '';
 }
 
 export function initCharts() {

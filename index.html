@@ -75,8 +75,16 @@
       <header class="log-head">
         <button class="log-title" id="logTitle" type="button" aria-label="Exercise details"><span id="exTitle"></span><small id="exMuscles"></small></button>
       </header>
+      <div id="bwPrompt" class="notice bw-prompt hidden">
+        <strong>What's your bodyweight?</strong> It's used to estimate your strength on bodyweight exercises. Optional; you can change it later in Settings.
+        <div class="bw-row">
+          <label class="bw-field"><input id="bwInput" type="number" min="0" step="0.1" inputmode="decimal" placeholder="Bodyweight" aria-label="Your bodyweight"><span id="bwUnit">lb</span></label>
+          <button type="button" class="btn primary" id="bwSave">Save</button>
+          <button type="button" class="link-btn muted" id="bwSkip">Not now</button>
+        </div>
+      </div>
       <div id="setList" class="set-list"></div>
-      <p id="liveEstimate" class="estimate"><svg class="icon"><use href="#i-trophy"/></svg>Est. 1RM <strong id="liveEstimateValue">—</strong><span id="liveEstimateStatus"></span></p>
+      <p id="liveEstimate" class="estimate"><svg class="icon"><use href="#i-trophy"/></svg><span id="estLabel">Est. 1RM</span> <strong id="liveEstimateValue">—</strong><span id="liveEstimateStatus"></span></p>
       <div id="overloadChip" class="chip-hint hidden" aria-live="polite"></div>
       <div id="deloadPrompt" class="notice hidden" aria-live="polite"></div>
       <div id="progressTip" class="tip hidden" aria-live="polite"></div>
@@ -94,9 +102,10 @@
         </div>
         <div class="reps-row">
           <button class="round lg" type="button" data-nudge="reps" data-dir="-1" aria-label="One fewer rep"><svg class="icon"><use href="#i-minus"/></svg></button>
-          <label class="reps-num"><input id="repsInput" class="num-input" type="number" min="0" inputmode="numeric" placeholder="0" aria-label="Reps"><span>REPS</span></label>
+          <label class="reps-num"><input id="repsInput" class="num-input" type="number" min="0" inputmode="numeric" placeholder="0" aria-label="Reps"><span id="repsLabel">REPS</span></label>
           <button class="round lg" id="repsPlus" type="button" data-nudge="reps" data-dir="1" aria-label="One more rep"><svg class="icon"><use href="#i-plus"/></svg></button>
         </div>
+        <button class="btn ghost hold-btn hidden" id="holdBtn" type="button"><svg class="icon"><use href="#i-timer"/></svg><span id="holdLabel">Start hold</span></button>
         <div class="toggles">
           <button class="toggle" id="workingToggle" type="button" aria-pressed="true">Working set</button>
           <button class="toggle" id="soreToggle" type="button" aria-pressed="false">Felt sore</button>
@@ -183,6 +192,10 @@
           <option value="0">Off</option><option value="60">1:00</option><option value="90">1:30</option>
           <option value="120">2:00</option><option value="180">3:00</option><option value="240">4:00</option>
         </select>
+      </div>
+      <div class="settings-row">
+        <label for="bodyweightSetting" class="row-label">Your bodyweight <span class="label-hint">(for bodyweight exercises)</span></label>
+        <span class="bw-field small"><input id="bodyweightSetting" type="number" min="0" step="0.1" inputmode="decimal" placeholder="—"><span id="bodyweightUnit">lb</span></span>
       </div>
       <div class="settings-row">
         <span>Compare progress with your best from the last</span>
@@ -287,7 +300,7 @@
   </div>
   <div class="dock-actions" id="logActions">
     <button class="btn ghost big dock-back" id="logHome" type="button" aria-label="Back to today"><svg class="icon"><use href="#i-back"/></svg></button>
-    <button class="btn ghost big" id="finishExercise" type="button">Finish</button>
+    <button class="btn ghost big finish-btn" id="finishExercise" type="button"><span>Finish</span><small id="finishCount"></small></button>
     <button class="btn primary big" id="logSet" type="button"><svg class="icon"><use href="#i-check"/></svg><span id="logSetLabel">Log set 1</span></button>
   </div>
   <div class="dock-actions" id="restActions">
@@ -362,6 +375,17 @@
   </div>
 </dialog>
 
+<!-- Finish with a set that's filled in but not logged -->
+<dialog id="finishDialog" aria-labelledby="finishTitle">
+  <h2 id="finishTitle">Set isn't logged</h2>
+  <p id="finishText" class="finish-text"></p>
+  <div class="finish-actions">
+    <button type="button" class="btn primary" id="finishLog">Log it &amp; finish</button>
+    <button type="button" class="btn ghost" id="finishSkip">Finish without it</button>
+    <button type="button" class="link-btn muted" id="finishCancel">Keep going</button>
+  </div>
+</dialog>
+
 <!-- Edit an exercise: name, muscles, ExRx link -->
 <dialog id="exerciseDialog" aria-labelledby="dialogTitle">
   <h2 id="dialogTitle">Edit exercise</h2>
@@ -373,6 +397,14 @@
   <label>Muscles worked</label>
   <p class="meta">Tap a muscle: <strong class="accent">primary</strong> (1 set, up to 2) → secondary (½ set) → off.</p>
   <div id="muscleGrid" class="muscle-grid"></div>
+  <label>Measured by</label>
+  <div class="seg" id="dialogType" role="radiogroup" aria-label="Measured by">
+    <button type="button" role="radio" data-type="weight">Weight × reps</button>
+    <button type="button" role="radio" data-type="bodyweight">Bodyweight</button>
+    <button type="button" role="radio" data-type="time">Timed hold</button>
+  </div>
+  <p class="note seg-note" id="dialogTypeNote"></p>
+  <label class="check-row side-row"><input type="checkbox" id="dialogSide">One side at a time (sets logged per side)</label>
   <div class="field">
     <label for="dialogUrl">ExRx link <span class="label-hint">(optional)</span></label>
     <input id="dialogUrl" type="url" inputmode="url" placeholder="https://exrx.net/WeightExercises/..." autocomplete="off">
@@ -400,7 +432,7 @@
     <div class="field"><label for="entryDate">Date</label><input id="entryDate" type="date"></div>
     <div class="field"><label for="entryUnit">Unit</label><select id="entryUnit"><option value="lbs">lbs</option><option value="kg">kg</option></select></div>
   </div>
-  <label>Sets</label>
+  <label id="entrySetsLabel">Sets</label>
   <div id="entrySets"></div>
   <button type="button" class="link-btn" id="entryAddSet">+ Add set</button>
   <div class="field entry-note"><label for="entryNote">Note</label><textarea id="entryNote" rows="3" maxlength="1000" placeholder="Optional"></textarea></div>

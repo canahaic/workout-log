@@ -6,14 +6,15 @@ import {
   $, exKey, escapeHtml, convertWeight, formatWeight, round1, roundTo, plural, newId,
   localDateStr, longDate, shortDate, isDateStr, weekday, cap,
 } from './util.js';
-import { workouts, settings, unit, unitStep, saveWorkouts } from './store.js';
+import { workouts, settings, unit, unitStep, saveWorkouts, saveSettings } from './store.js';
 import {
   profileFor, hasMuscles, primaryOf, muscleSummary, matchesSearch, exrxUrl,
-  exerciseIndex, findExercise, sessionsFor, latestRegular, suggestionPool, canonicalName,
+  exerciseIndex, findExercise, sessionsFor, latestRegular, suggestionPool, canonicalName, typeOf, perSide,
 } from './exercises.js';
 import {
   estimateOneRm, bestEstimate, entryBest, addVolume, weeklyVolume, needsDeload,
-  analyzeMuscles, formulaName, recentBest, freshNow,
+  analyzeMuscles, formulaName, recentBest, freshNow, setScore, formatSet, formatScore, topSet, entryKind,
+  bodyweightIn, hasBodyweight,
 } from './analysis.js';
 import { openEntryEditor, openDayNotes } from './history.js';
 import { renderBackupBanner } from './backup.js';
@@ -36,6 +37,10 @@ let edited = false;                    // changed by hand since it was loaded
 let draftId = newId();                 // becomes the saved entry's id
 let lastSaveAt = 0;
 let recentCelebrated = false;           // the small "recent best" celebration, once per exercise
+let kind = 'weight';                   // weight | bodyweight | time (see analysis.js)
+let side = false;                      // sets are per side
+let bwPromptHidden = false;            // "Not now" on the bodyweight question, until the app reopens
+const hold = { on: false, start: 0, timer: 0, target: 0, buzzed: false }; // stopwatch for timed holds
 let mode = 'today';                    // today | log | rest
 const rest = { on: false, end: 0, total: 0, timer: 0, buzzed: false }; // on: running, open or minimized
 
@@ -45,8 +50,14 @@ export const currentName = () => exName;
    Helpers
    ===================================================================== */
 const num = v => (v === '' || v === null || v === undefined ? NaN : Number(v));
-const valid = s => Number.isFinite(num(s.weight)) && num(s.weight) >= 0 && Number.isFinite(num(s.reps)) && num(s.reps) > 0;
-const clean = s => ({ weight: num(s.weight), reps: num(s.reps), working: !!s.working });
+// Added weight left blank on a bodyweight exercise or hold means none (0).
+const wNum = s => (s.weight === '' && kind !== 'weight' ? 0 : num(s.weight));
+const valid = s => Number.isFinite(wNum(s)) && (kind === 'bodyweight' || wNum(s) >= 0) && Number.isFinite(num(s.reps)) && num(s.reps) > 0;
+const clean = s => ({ weight: wNum(s), reps: num(s.reps), working: !!s.working });
+const bw = () => bodyweightIn(unit());
+const score = (w, r) => setScore(w, r, kind, bw());
+const fmt = s => formatSet(s, kind, side);
+const repStep = () => (kind === 'time' ? 5 : 1);
 const doneSets = () => sets.filter(s => s.done && valid(s)).map(clean);
 const shortUnit = () => (unit() === 'lbs' ? 'lb' : 'kg');
 
@@ -63,7 +74,9 @@ function priorSet(i) {
   if (!p) return null;
   return { weight: roundTo(convertWeight(Number(p.weight), last.unit || 'lbs', unit()), unitStep() / 10), reps: Number(p.reps) };
 }
-const bestSet = list => list.reduce((a, s) => (estimateOneRm(s.weight, s.reps) > estimateOneRm(a.weight, a.reps) ? s : a), list[0]);
+// Best set of an entry by its own type; formatted like "185 × 8" / "BW × 12" / "45 s".
+const entryTop = w => topSet(w.sets || [], entryKind(w), bodyweightIn(w.unit || 'lbs', w));
+const entryTopText = w => { const t = entryTop(w); return t ? formatSet(t, entryKind(w), !!w.side) : ''; };
 
 function setMode(m) {
   mode = m;
@@ -87,25 +100,25 @@ function describe(base) {
   if (!base) return null;
   const wk = `${settings.recentWeeks}-week best`;
   const phrase = { fresh: `your ${wk} (fresh)`, tired: `your ${wk} after other work`, any: `your ${wk}`, last: 'last time' }[base.kind];
-  const top = bestSet(base.entry.sets.filter(x => Number(x.reps) > 0));
-  const w = top ? roundTo(convertWeight(Number(top.weight), base.entry.unit || 'lbs', unit()), unitStep() / 10) : null;
-  return { phrase, short: base.kind === 'last' ? 'Last time' : wk[0].toUpperCase() + wk.slice(1), set: top ? `${w} × ${top.reps}` : '' };
+  const e = base.entry, top = entryTop(e);
+  const w = top ? roundTo(convertWeight(Number(top.weight) || 0, e.unit || 'lbs', unit()), unitStep() / 10) : null;
+  return { phrase, short: base.kind === 'last' ? 'Last time' : wk[0].toUpperCase() + wk.slice(1), set: top ? formatSet({ weight: w, reps: top.reps }, entryKind(e), !!e.side) : '' };
 }
 // Today's best estimate (logged sets + the one being edited), the bar to
 // beat, and whether one tap on weight + or reps + would beat it.
 function overload() {
   const u = unit(), step = unitStep(), a = sets[active];
   const counted = sets.filter((s, i) => (s.done || i === active) && valid(s)).map(clean);
-  const current = bestEstimate(counted);
+  const current = bestEstimate(counted, kind, bw());
   const base = baseline();
   const target = base ? base.value : null;
   const ahead = target !== null && current !== null && current > target + 1e-9;
-  const w = num(a?.weight), r = num(a?.reps);
-  const can = target !== null && !ahead && w > 0 && r > 0;
+  const w = a ? wNum(a) : NaN, r = num(a?.reps);
+  const can = target !== null && !ahead && r > 0 && Number.isFinite(w) && (kind !== 'weight' || w > 0);
   return {
     current, target, ahead, base, about: describe(base),
-    weight: can && estimateOneRm(w + step, r) > target,
-    reps: can && estimateOneRm(w, r + 1) > target,
+    weight: can && score(w + step, r) > target,
+    reps: can && score(w, r + repStep()) > target,
   };
 }
 
@@ -115,8 +128,9 @@ function overload() {
 function renderSetList() {
   $('setList').innerHTML = sets.map((s, i) => {
     const prior = priorSet(i);
-    const better = s.done && prior && valid(s) && (num(s.weight) > prior.weight || (num(s.weight) === prior.weight && num(s.reps) > prior.reps));
-    const value = `${s.weight === '' ? '—' : s.weight} × ${s.reps === '' ? '—' : s.reps}`;
+    const better = s.done && prior && valid(s) && score(wNum(s), num(s.reps)) > (score(prior.weight, prior.reps) || 0) + 1e-9;
+    const value = s.weight === '' && kind === 'weight' ? `— × ${s.reps === '' ? '—' : s.reps}`
+      : fmt({ weight: wNum(s) || 0, reps: s.reps === '' ? '—' : s.reps });
     const state = s.done ? (better ? `<span class="set-up" title="Beat last time">${icon('up')}</span>` : icon('check')) : i === active ? '<span class="now">Now</span>' : '';
     return `<div class="set-row${s.done ? ' done' : ''}${i === active ? ' active' : ''}">
       <button type="button" class="set-sel" data-sel="${i}" aria-label="Set ${i + 1}: ${value}${s.done ? ', logged' : ''}">
@@ -131,7 +145,7 @@ function renderRuler(value) {
   const step = unitStep(), v = Number(value) || 0, base = roundTo(v, step), ticks = [];
   for (let i = -16; i <= 16; i++) {
     const tv = base + i * step;
-    if (tv < 0) continue;
+    if (tv < (kind === 'bodyweight' ? -bw() : 0)) continue;
     const major = Math.abs(roundTo(tv / (step * 4), 1) - tv / (step * 4)) < 1e-9;
     const x = (i - (v - base) / step) * TICK;
     ticks.push(`<span class="tick${major ? ' major' : ''}" style="--x:${x}px">${major && i ? `<b>${round1(tv)}</b>` : ''}</span>`);
@@ -145,7 +159,13 @@ const fit = input => input.style.setProperty('--chars', Math.max(1, input.value.
 
 function renderEditor({ keepInputs = false } = {}) {
   const s = sets[active];
-  $('editorLabel').textContent = `SET ${active + 1} · WEIGHT`;
+  $('editorLabel').textContent = kind === 'weight' ? `SET ${active + 1} · WEIGHT` : `SET ${active + 1} · ADDED WEIGHT${kind === 'bodyweight' ? ' (0 = BODYWEIGHT)' : ''}`;
+  $('repsLabel').textContent = `${kind === 'time' ? 'SECONDS' : 'REPS'}${side ? ' / SIDE' : ''}`;
+  $('weightInput').min = kind === 'bodyweight' ? String(-Math.floor(bw())) : '0';
+  $('holdBtn').classList.toggle('hidden', kind !== 'time');
+  document.querySelectorAll('[data-nudge="reps"]').forEach(b => {
+    b.setAttribute('aria-label', kind === 'time' ? `${b.dataset.dir === '1' ? 'Add' : 'Remove'} 5 seconds` : b.dataset.dir === '1' ? 'One more rep' : 'One fewer rep');
+  });
   if (!keepInputs) {
     $('weightInput').value = s.weight;
     $('repsInput').value = s.reps;
@@ -162,19 +182,24 @@ function renderEditor({ keepInputs = false } = {}) {
   $('noteBtn').setAttribute('aria-label', note ? 'Edit note' : 'Add a note');
   renderRuler(s.weight);
   $('logSetLabel').textContent = s.done ? `Update set ${active + 1}` : `Log set ${active + 1}`;
-  $('finishExercise').classList.toggle('hidden', !sets.some(x => x.done));
+  const logged = sets.filter(x => x.done).length;
+  $('finishExercise').classList.toggle('hidden', !logged);
+  $('finishCount').textContent = plural(logged, 'set');
 }
 
 // Estimate, PR colours, glowing + buttons and the hint under the sets.
 function renderHints() {
   const u = unit(), o = overload(), s = sets[active];
+  const fs = v => formatScore(v, kind, u);
   $('liveEstimate').classList.toggle('hidden', !settings.showEstimate);
-  $('liveEstimateValue').textContent = formatWeight(o.current, u);
+  $('estLabel').textContent = kind === 'time' ? 'Best hold' : 'Est. 1RM';
+  $('liveEstimateValue').textContent = fs(o.current);
   $('liveEstimateStatus').textContent =
-    o.target === null ? `${formulaName()} formula`
-    : o.ahead ? `↑ ${formatWeight(o.current - o.target, u)} over ${o.about.short.toLowerCase()}`
+    o.target === null ? (kind === 'weight' ? `${formulaName()} formula`
+      : kind === 'bodyweight' ? `${hasBodyweight() ? 'with' : 'assumes'} ${formatWeight(bw(), u)} bodyweight` : '')
+    : o.ahead ? `↑ ${fs(o.current - o.target)} over ${o.about.short.toLowerCase()}`
     : o.current !== null && Math.abs(o.current - o.target) < 1e-9 ? `Matching ${o.about.phrase}`
-    : `${o.about.short} ${formatWeight(o.target, u)}`;
+    : `${o.about.short} ${fs(o.target)}`;
   $('liveEstimateStatus').classList.toggle('good', o.ahead);
 
   $('weightPlus').classList.toggle('encourage', o.weight);
@@ -182,14 +207,14 @@ function renderHints() {
 
   // Gold within 3% of your best-ever estimate, teal above it (sets you changed only).
   const best = Math.max(0, ...sessionsFor(exName).filter(w => !w.isDeload).map(w => entryBest(w) || 0));
-  const est = s.touched && valid(s) ? estimateOneRm(s.weight, s.reps) : null;
+  const est = s.touched && valid(s) ? score(wNum(s), num(s.reps)) : null;
   const pr = best > 0 && est !== null && est > best + 1e-6, near = best > 0 && est !== null && est >= best * 0.97 && !pr;
   ['weightInput', 'repsInput'].forEach(id => { $(id).classList.toggle('new-pr', pr); $(id).classList.toggle('near-pr', near); });
 
   const chip = $('overloadChip'), about = o.about, bar = about && `${cap(about.phrase)}: ${about.set}.`;
   const text = !about ? ''
     : o.ahead ? `Ahead of ${about.phrase}. Nice work.`
-    : o.reps ? `${bar} One more rep beats it.`
+    : o.reps ? `${bar} ${kind === 'time' ? '5 more seconds' : 'One more rep'} beats it.`
     : o.weight ? `${bar} +${unitStep()} ${shortUnit()} beats it.`
     : bar;
   chip.innerHTML = text ? `${icon(o.ahead || o.reps || o.weight ? 'up' : 'cal')}<span>${escapeHtml(text)}</span>` : '';
@@ -227,10 +252,49 @@ function renderLog() {
   const p = profileFor(exName);
   $('exTitle').textContent = exName;
   $('exMuscles').textContent = isDeload ? 'Deload · half weight' : hasMuscles(p) ? muscleSummary(p) : 'Tap to set muscles';
+  $('bwPrompt').classList.toggle('hidden', !(kind === 'bodyweight' && !hasBodyweight() && !bwPromptHidden));
+  $('bwUnit').textContent = shortUnit();
   renderSetList();
   renderEditor();
   renderHints();
   renderGuidance();
+}
+
+/* ---------- Stopwatch for timed holds ---------- */
+// Counts up into the seconds field; buzzes once at the planned time.
+function startHold() {
+  Object.assign(hold, { on: true, start: Date.now(), target: num(sets[active].reps) || 0, buzzed: false });
+  $('holdBtn').classList.add('running');
+  clearInterval(hold.timer);
+  hold.timer = setInterval(tickHold, 200);
+  tickHold();
+}
+function tickHold() {
+  const secs = Math.floor((Date.now() - hold.start) / 1000);
+  $('repsInput').value = String(secs);
+  fit($('repsInput'));
+  $('holdLabel').textContent = `Stop · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  if (hold.target && secs >= hold.target && !hold.buzzed) {
+    hold.buzzed = true;
+    navigator.vibrate?.([150, 80, 150]);
+    toast(`${hold.target} s reached`);
+  }
+}
+// keep: put the time held into the set; otherwise just stop.
+function stopHold(keep) {
+  if (!hold.on) return;
+  clearInterval(hold.timer);
+  hold.on = false;
+  $('holdBtn').classList.remove('running');
+  $('holdLabel').textContent = 'Start hold';
+  if (keep && exName) {
+    sets[active].reps = String(Math.floor((Date.now() - hold.start) / 1000));
+    $('repsInput').value = sets[active].reps;
+    afterEdit();
+  } else if (exName) {
+    $('repsInput').value = sets[active]?.reps ?? '';
+    fit($('repsInput'));
+  }
 }
 
 // After the big editor changes: everything except the inputs being typed in.
@@ -243,20 +307,22 @@ function afterEdit() {
   saveDraft();
 }
 
-function nudge(kind, dir) {
+function nudge(what, dir) {
   const s = sets[active];
-  if (kind === 'weight') {
-    const step = unitStep();
-    s.weight = String(Math.max(0, roundTo((num(s.weight) || 0) + dir * step, step)));
+  if (what === 'weight') {
+    const step = unitStep(), min = kind === 'bodyweight' ? -Math.floor(bw()) : 0;
+    s.weight = String(Math.max(min, roundTo((wNum(s) || 0) + dir * step, step)));
     $('weightInput').value = s.weight;
   } else {
-    s.reps = String(Math.max(0, (num(s.reps) || 0) + dir));
+    if (hold.on) stopHold(false);
+    s.reps = String(Math.max(0, (num(s.reps) || 0) + dir * repStep()));
     $('repsInput').value = s.reps;
   }
   afterEdit();
 }
 
 function select(i) {
+  if (hold.on) stopHold(true);
   active = Math.max(0, Math.min(i, sets.length - 1));
   renderLog();
   saveDraft();
@@ -272,8 +338,9 @@ function removeSet(i) {
 // Marks the set in the editor as done, moves on to the next one (adding a
 // copy of this set if none is left) and starts the rest timer.
 function logSet() {
+  if (hold.on) stopHold(true);
   const s = sets[active];
-  if (!valid(s)) { toast('Enter the reps first'); $('repsInput').focus(); return; }
+  if (!valid(s)) { toast(kind === 'time' ? 'Enter the seconds first' : 'Enter the reps first'); $('repsInput').focus(); return; }
   const wasDone = s.done;
   s.done = true;
   s.touched = true;
@@ -296,20 +363,20 @@ function logSet() {
 // best (the bar the + buttons aim at) gets a small one, once per exercise.
 function cheer(i) {
   if (isDeload) return false;
-  const s = sets[i], est = estimateOneRm(s.weight, s.reps), u = unit();
+  const s = sets[i], est = score(wNum(s), num(s.reps)), u = unit(), shown = fmt(clean(s));
   if (est === null) return false;
   const history = sessionsFor(exName).filter(w => !w.isDeload).map(w => entryBest(w, u) || 0);
-  const today = sets.filter((x, j) => j !== i && x.done && valid(x)).map(x => estimateOneRm(x.weight, x.reps) || 0);
+  const today = sets.filter((x, j) => j !== i && x.done && valid(x)).map(x => score(wNum(x), num(x.reps)) || 0);
   const allTime = Math.max(0, ...history, ...today);
   if (history.length && est > allTime + 1e-6) {
-    celebrate(`🏆 New all-time best! ${s.weight} × ${s.reps} · est. 1RM ${formatWeight(est, u)}`, { size: 'big' });
+    celebrate(`🏆 New all-time best! ${shown}${kind === 'time' ? '' : ` · est. 1RM ${formatScore(est, kind, u)}`}`, { size: 'big' });
     recentCelebrated = true;
     return true;
   }
   const base = baseline();
   if (base && !recentCelebrated && est > base.value + 1e-6) {
     const about = describe(base);
-    celebrate(base.kind === 'last' ? `↑ Beat last time: ${s.weight} × ${s.reps}` : `↑ New ${about.phrase.replace('your ', '')}: ${s.weight} × ${s.reps}`, { size: 'small' });
+    celebrate(base.kind === 'last' ? `↑ Beat last time: ${shown}` : `↑ New ${about.phrase.replace('your ', '')}: ${shown}`, { size: 'small' });
     recentCelebrated = true;
     return true;
   }
@@ -352,9 +419,9 @@ function startRest(loggedIndex) {
 function renderRestNext() {
   const n = sets[active], o = overload();
   $('restNextSet').textContent = `Set ${active + 1}`;
-  $('restNextValue').textContent = `${n.weight || '—'} × ${n.reps || '—'}`;
+  $('restNextValue').textContent = n.reps === '' ? '—' : fmt(clean(n));
   $('restNextHint').textContent = !o.about ? ''
-    : o.reps ? `One more rep than this beats ${o.about.phrase}`
+    : o.reps ? `${kind === 'time' ? '5 seconds more' : 'One more rep'} than this beats ${o.about.phrase}`
     : o.weight ? `+${unitStep()} ${shortUnit()} beats ${o.about.phrase}`
     : o.ahead ? `Already ahead of ${o.about.phrase}` : `${cap(o.about.phrase)}: ${o.about.set}`;
   $('restSkip').textContent = `Start set ${active + 1}`;
@@ -431,8 +498,12 @@ function dayExtras(date, entries, live) {
   const u = unit(), out = [];
   if (settings.showVolume) {
     let volume = 0;
-    [...entries.map(w => ({ sets: w.sets, unit: w.unit || 'lbs' })), ...(live ? [{ sets: doneSets(), unit: u }] : [])]
-      .forEach(e => e.sets.forEach(x => { volume += convertWeight(Number(x.weight) * Number(x.reps), e.unit, u); }));
+    // Bodyweight exercises count bodyweight + added weight; holds don't count.
+    [...entries.map(w => ({ sets: w.sets, unit: w.unit || 'lbs', kind: entryKind(w), bw: bodyweightIn(w.unit || 'lbs', w) })),
+      ...(live ? [{ sets: doneSets(), unit: u, kind, bw: bw() }] : [])]
+      .forEach(e => e.kind !== 'time' && e.sets.forEach(x => {
+        volume += convertWeight(((e.kind === 'bodyweight' ? e.bw : 0) + Number(x.weight)) * Number(x.reps), e.unit, u);
+      }));
     out.push([volume >= 1000 ? `${round1(volume / 1000)}k` : String(Math.round(volume)), `${shortUnit()} moved`]);
   }
   if (settings.showPRs) {
@@ -490,10 +561,10 @@ function renderToday() {
   $('dayNotesBtn').querySelector('span').textContent = `${notes} ${notes === 1 ? 'note' : 'notes'}`;
 
   const rows = entries.map(w => {
-    const name = findExercise(w.exercise)?.name || w.exercise, top = bestSet(w.sets);
+    const name = findExercise(w.exercise)?.name || w.exercise;
     const pips = w.sets.map(s => `<i${s.working ? '' : ' class="warm"'}></i>`).join('');
     return `<button type="button" class="ex-card" data-edit="${escapeHtml(w.id)}" aria-label="Edit ${escapeHtml(name)} entry">
-      <span class="ex-main"><strong>${escapeHtml(name)}</strong><small>${plural(w.sets.length, 'set')} · best ${top.weight} × ${top.reps}${w.isDeload ? ' · deload' : ''}</small></span>
+      <span class="ex-main"><strong>${escapeHtml(name)}</strong><small>${plural(w.sets.length, 'set')} · best ${escapeHtml(entryTopText(w))}${w.isDeload ? ' · deload' : ''}</small></span>
       <span class="pips" aria-hidden="true">${pips}</span></button>`;
   });
   if (live) {
@@ -522,8 +593,10 @@ function loadExercise(name) {
   note = '';
   deloadDismissed = '';
   edited = false;
+  kind = typeOf(exName);
+  side = perSide(exName);
   const last = latestRegular(exName);
-  sets = last ? setsInUnit(last) : [{ weight: '', reps: '', working: true, done: false, touched: false }];
+  sets = last ? setsInUnit(last) : [{ weight: kind === 'weight' ? '' : '0', reps: '', working: true, done: false, touched: false }];
   active = 0;
   saveDraft();
 }
@@ -532,13 +605,17 @@ function applyDeload() {
   const last = latestRegular(exName);
   if (!last) return;
   isDeload = true;
-  // Halve, round up to the unit's step, and don't count deload sets as working sets.
+  // Halve (weight, or reps / seconds for bodyweight and holds), round up, and
+  // don't count deload sets as working sets.
   const step = unitStep();
-  sets = [...sets.filter(s => s.done), ...setsInUnit(last, w => Math.ceil(w / 2 / step) * step).map(s => ({ ...s, working: false }))];
+  const half = setsInUnit(last).map(s => (kind === 'weight'
+    ? { ...s, weight: String(Math.ceil(Number(s.weight) / 2 / step) * step) }
+    : { ...s, reps: String(Math.max(1, Math.ceil(Number(s.reps) / 2))) }));
+  sets = [...sets.filter(s => s.done), ...half.map(s => ({ ...s, working: false }))];
   active = sets.findIndex(s => !s.done);
   renderLog();
   saveDraft();
-  toast('Deload: weights halved');
+  toast(kind === 'weight' ? 'Deload: weights halved' : kind === 'time' ? 'Deload: holds halved' : 'Deload: reps halved');
 }
 
 const hasProgress = () => sets.some(s => s.done) || edited;
@@ -553,6 +630,7 @@ export function resetLogForm() {
   note = '';
   deloadDismissed = '';
   edited = false;
+  stopHold(false);
   endRest();
   setMode('today');
   refreshLog();
@@ -565,9 +643,27 @@ function discardExercise() {
   clearDraft();
 }
 
+// The set on screen holds values you entered (or is the only set, with
+// nothing logged yet) but wasn't logged with "Log set".
+function pendingSet() {
+  const s = sets[active];
+  return s && !s.done && valid(s) && (s.touched || !sets.some(x => x.done)) ? s : null;
+}
 function finishExercise() {
   // A second tap right after saving lands on the Today screen: ignore it.
   if (Date.now() - lastSaveAt < 1500 && !exName) return;
+  if (!exName) return;
+  if (hold.on) stopHold(true);
+  const s = pendingSet();
+  if (s) {
+    $('finishTitle').textContent = `Set ${active + 1} isn't logged`;
+    $('finishText').textContent = `${fmt(clean(s))} is filled in but wasn't saved with "Log set".`;
+    $('finishDialog').showModal();
+    return;
+  }
+  saveEntry();
+}
+function saveEntry({ cheered = false } = {}) {
   const date = exDate, done = doneSets();
   if (!exName) return;
   if (!done.length) { toast('Log at least one set first'); return; }
@@ -578,7 +674,13 @@ function finishExercise() {
   // The draft id makes saving idempotent: a double tap or a restored draft
   // that was already saved can't create a duplicate entry.
   if (!workouts.some(w => w.id === draftId)) {
-    workouts.push({ id: draftId, date, exercise, unit: unit(), sets: done, sore, isDeload, ...(note ? { note } : {}), createdAt: new Date().toISOString() });
+    workouts.push({
+      id: draftId, date, exercise, unit: unit(), sets: done, sore, isDeload,
+      ...(kind !== 'weight' ? { kind } : {}), ...(side ? { side } : {}),
+      // Bodyweight at the time, so later changes to it don't rewrite history.
+      ...(kind !== 'weight' && hasBodyweight() ? { bodyweight: round1(bw()) } : {}),
+      ...(note ? { note } : {}), createdAt: new Date().toISOString(),
+    });
     exName = '';                       // so the re-render after saving shows Today
     saveWorkouts();
   }
@@ -588,7 +690,7 @@ function finishExercise() {
   const justMet = MUSCLES.filter(([m]) => settings.goals[m] && before[m] < settings.goals[m] && after[m] >= settings.goals[m]).map(([, l]) => l);
   resetLogForm();
   if (justMet.length) celebrate(`🎉 ${justMet.join(' & ')} goal hit for the week!`);
-  else toast(`${exercise} saved`);
+  else if (!cheered) toast(`${exercise} saved`);
 }
 
 /* =====================================================================
@@ -600,9 +702,7 @@ let region = 'All';
 
 function lastBest(name) {
   const last = latestRegular(name);
-  if (!last) return '';
-  const top = bestSet(last.sets);
-  return `${top.weight} × ${top.reps}`;
+  return last ? entryTopText(last) : '';
 }
 function pickRow(name, sub = muscleSummary(profileFor(name)), cls = '') {
   const best = cls ? '' : lastBest(name);
@@ -747,7 +847,7 @@ function saveDraft() {
     if (!exName) return localStorage.removeItem(STORAGE.draft);
     localStorage.setItem(STORAGE.draft, JSON.stringify({
       id: draftId, savedAt: new Date().toISOString(), date: exDate,
-      exercise: exName, unit: unit(), isDeload, sore, note, edited, active, sets,
+      exercise: exName, unit: unit(), kind, side, isDeload, sore, note, edited, active, sets,
     }));
   } catch { /* storage full or unavailable: nothing else to do */ }
 }
@@ -763,6 +863,8 @@ function restoreDraft() {
   if (!String(d.exercise || '').trim() || !Array.isArray(d.sets) || !d.sets.length) return clearDraft();
   draftId = d.id || newId();
   exName = String(d.exercise).trim();
+  kind = ['weight', 'bodyweight', 'time'].includes(d.kind) ? d.kind : typeOf(exName);
+  side = d.side ?? perSide(exName);
   isDeload = !!d.isDeload;
   sore = !!d.sore;
   note = String(d.note || '');
@@ -799,6 +901,7 @@ export function onUnitChanged() {
 // Back to the Today screen (used by the phone's back button). An exercise in
 // progress stays open, and a running rest timer keeps going as the small pill.
 export function showToday() {
+  if (hold.on) stopHold(true);
   setMode('today');
   renderToday();
 }
@@ -808,12 +911,13 @@ function initRuler() {
   const ruler = $('ruler');
   let drag = null;
   ruler.addEventListener('pointerdown', e => {
-    drag = { x: e.clientX, start: num(sets[active].weight) || 0 };
+    drag = { x: e.clientX, start: wNum(sets[active]) || 0 };
     ruler.setPointerCapture(e.pointerId);
   });
   ruler.addEventListener('pointermove', e => {
     if (!drag) return;
-    const step = unitStep(), v = Math.max(0, roundTo(drag.start - Math.round((e.clientX - drag.x) / TICK) * step, step));
+    const step = unitStep(), min = kind === 'bodyweight' ? -Math.floor(bw()) : 0;
+    const v = Math.max(min, roundTo(drag.start - Math.round((e.clientX - drag.x) / TICK) * step, step));
     if (String(v) === sets[active].weight) return;
     sets[active].weight = String(v);
     $('weightInput').value = sets[active].weight;
@@ -894,6 +998,27 @@ export function initLog() {
     openDayNotes(date, exName && exDate === date && note ? [{ name: `${exName} (in progress)`, note }] : []);
   });
   $('logSet').addEventListener('click', logSet);
+  $('holdBtn').addEventListener('click', () => (hold.on ? stopHold(true) : startHold()));
+  // Bodyweight question (bodyweight exercises, while none is saved)
+  $('bwSave').addEventListener('click', () => {
+    const v = Number($('bwInput').value);
+    if (!(v > 0)) { $('bwInput').focus(); return; }
+    settings.bodyweight = round1(v);
+    settings.bodyweightUnit = unit();
+    saveSettings();
+    toast('Bodyweight saved');
+  });
+  $('bwSkip').addEventListener('click', () => { bwPromptHidden = true; $('bwPrompt').classList.add('hidden'); });
+  // Finish with a filled-in set that wasn't logged
+  $('finishLog').addEventListener('click', () => {
+    $('finishDialog').close();
+    const s = sets[active];
+    s.done = true;
+    s.touched = true;
+    saveEntry({ cheered: cheer(active) });
+  });
+  $('finishSkip').addEventListener('click', () => { $('finishDialog').close(); saveEntry(); });
+  $('finishCancel').addEventListener('click', () => $('finishDialog').close());
   $('finishExercise').addEventListener('click', finishExercise);
 
   // Rest timer

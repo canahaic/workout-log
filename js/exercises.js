@@ -2,7 +2,7 @@
 // and renaming/merging/deleting.
 import { muscleLabel, muscleRegion } from './config.js';
 import { exKey, sortNewest, escapeHtml } from './util.js';
-import { libraryDefault, LIBRARY_NAMES, cleanProfile, sameMuscles } from './library.js';
+import { libraryDefault, LIBRARY_NAMES, cleanProfile, sameMuscles, sameSetup } from './library.js';
 import { workouts, settings, setWorkouts, dataVersion } from './store.js';
 
 /* ---------- Muscle profiles ---------- */
@@ -10,6 +10,9 @@ import { workouts, settings, setWorkouts, dataVersion } from './store.js';
 export const profileFor = name => settings.exercises[exKey(name)] || libraryDefault(name) || null;
 export const hasMuscles = p => !!p && p.primary.length + p.secondary.length > 0;
 export const primaryOf = name => { const p = profileFor(name); return hasMuscles(p) ? p.primary : []; };
+// How an exercise is measured: 'weight' (× reps), 'bodyweight' (added load × reps) or 'time' (a hold).
+export const typeOf = name => profileFor(name)?.type || 'weight';
+export const perSide = name => !!profileFor(name)?.side;
 
 export function muscleSummary(p) {
   if (!hasMuscles(p)) return '';
@@ -87,10 +90,10 @@ export function canonicalName(typed) {
 
 /* ---------- Editing exercises (callers save the store afterwards) ---------- */
 // Store a profile only where it differs from the library default.
-export function storeProfile(name, primary, secondary, url) {
+export function storeProfile(name, primary, secondary, url, type = 'weight', side = false) {
   const key = exKey(name), lib = libraryDefault(key);
-  const profile = cleanProfile({ name, primary, secondary, url }, name);
-  if (lib && sameMuscles(lib, profile) && !profile.url) delete settings.exercises[key];
+  const profile = cleanProfile({ name, primary, secondary, url, type, side }, name);
+  if (lib && sameMuscles(lib, profile) && sameSetup(lib, profile) && !profile.url) delete settings.exercises[key];
   else settings.exercises[key] = profile;
   settings.hidden = settings.hidden.filter(k => k !== key);
 }

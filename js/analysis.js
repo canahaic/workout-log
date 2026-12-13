@@ -1,7 +1,7 @@
 // Training math: estimated 1RM, weekly set volume, and per-muscle
 // progression (stalls) and recovery (soreness) tracking.
 import { MUSCLE_IDS, SECONDARY_WEIGHT, SESSION_REGRESSION, muscleLabel } from './config.js';
-import { exKey, sortNewest, convertWeight, round1, plural, cap, lastSevenDays, addDays } from './util.js';
+import { exKey, sortNewest, convertWeight, formatWeight, round1, plural, cap, lastSevenDays, addDays } from './util.js';
 import { workouts, settings, unit, unitStep, dataVersion } from './store.js';
 import { profileFor, hasMuscles, primaryOf, findExercise, sessionsFor } from './exercises.js';
 
@@ -18,12 +18,56 @@ export function estimateOneRm(weight, reps, formula = settings.formula) {
   }
   return weight * (1 + reps / 30); // Epley
 }
-export function bestEstimate(sets) {
-  const values = sets.map(s => estimateOneRm(s.weight, s.reps)).filter(v => v !== null && Number.isFinite(v));
+
+/* ---------- Exercise types ----------
+   weight      est. 1RM from weight × reps
+   bodyweight  est. 1RM from (bodyweight + added weight) × reps; added can be
+               negative for assisted machines
+   time        a hold: seconds (stored in the set's reps), worth more with
+               added weight */
+const TYPICAL_BW = { lbs: 150, kg: 70 };
+export const entryKind = w => (w?.kind === 'bodyweight' || w?.kind === 'time' ? w.kind : 'weight');
+// Bodyweight in unit u for an entry: the one saved with it, else your current
+// one (Settings → Training), else a typical adult's, so progress still ranks.
+export function bodyweightIn(u = unit(), w = null) {
+  if (w && Number(w.bodyweight) > 0) return convertWeight(Number(w.bodyweight), w.unit || 'lbs', u);
+  if (Number(settings.bodyweight) > 0) return convertWeight(Number(settings.bodyweight), settings.bodyweightUnit || 'lbs', u);
+  return TYPICAL_BW[u] || 150;
+}
+export const hasBodyweight = () => Number(settings.bodyweight) > 0;
+// One set's score: est. 1RM, or for a hold its seconds scaled up by added weight.
+export function setScore(weight, reps, kind = 'weight', bw = bodyweightIn()) {
+  const w = Number(weight) || 0, r = Number(reps);
+  if (!(r > 0)) return null;
+  if (kind === 'time') return r * (1 + Math.max(-0.9, w / bw));
+  if (kind === 'bodyweight') return estimateOneRm(Math.max(1, bw + w), r);
+  return estimateOneRm(w, r);
+}
+export function bestEstimate(sets, kind = 'weight', bw = bodyweightIn()) {
+  const values = sets.map(s => setScore(s.weight, s.reps, kind, bw)).filter(v => v !== null && Number.isFinite(v));
   return values.length ? Math.max(...values) : null;
 }
-// Best estimate of one logged entry, converted to the given unit.
-export const entryBest = (w, u = unit()) => convertWeight(bestEstimate(w.sets || []), w.unit || 'lbs', u);
+// Best score of one logged entry (all its sets or only the judged ones), in unit u. Holds stay in seconds.
+function scoreOf(w, sets, u) {
+  const kind = entryKind(w), from = w.unit || 'lbs', v = bestEstimate(sets, kind, bodyweightIn(from, w));
+  return kind === 'time' ? v : convertWeight(v, from, u);
+}
+export const entryBest = (w, u = unit()) => scoreOf(w, w.sets || [], u);
+const judgedBest = (w, u) => scoreOf(w, judgedSets(w), u);
+
+// "185 × 8", "BW + 25 × 8", "BW × 12 / side", "+10 · 45 s"
+export function formatSet(s, kind = 'weight', side = false) {
+  const w = round1(Number(s.weight) || 0), per = side ? ' / side' : '';
+  if (kind === 'time') return `${w ? `+${w} · ` : ''}${s.reps} s${per}`;
+  if (kind === 'bodyweight') return `${w > 0 ? `BW + ${w}` : w < 0 ? `BW − ${-w}` : 'BW'} × ${s.reps}${per}`;
+  return `${w} × ${s.reps}${per}`;
+}
+// A score for display: weight for 1RMs, seconds for holds.
+export const formatScore = (v, kind = 'weight', u = unit()) => (v === null ? '—' : kind === 'time' ? `${Math.round(v)} s` : formatWeight(v, u));
+// The best set of a list by score.
+export function topSet(sets, kind = 'weight', bw = bodyweightIn()) {
+  return sets.filter(x => Number(x.reps) > 0).reduce((a, x) => ((setScore(x.weight, x.reps, kind, bw) || 0) > (a ? setScore(a.weight, a.reps, kind, bw) || 0 : -1) ? x : a), null);
+}
 
 /* ---------- Weekly volume (fractional set counting) ---------- */
 // Each working set counts 1 for every primary muscle and ½ for every secondary one.
@@ -101,7 +145,7 @@ export function recentBest(name, date, fresh, ref = null, u = unit()) {
   const candidates = pool.length ? pool : before.sort(byLogTime).slice(-1);
   let best = null;
   candidates.forEach(w => {
-    const value = convertWeight(bestEstimate(judgedSets(w)), w.unit || 'lbs', u);
+    const value = judgedBest(w, u);
     if (value !== null && Number.isFinite(value) && (!best || value > best.value)) best = { value, entry: w, kind };
   });
   return best;
@@ -128,7 +172,7 @@ function judgedSets(w) {
 // 'same'      in between;  'none' nothing comparable earlier.
 function compareToRecent(cur) {
   const best = recentBest(cur.exercise, cur.date, isFresh(cur), cur, cur.unit || 'lbs');
-  const now = bestEstimate(judgedSets(cur));
+  const now = judgedBest(cur, cur.unit || 'lbs');
   if (!best || now === null) return 'none';
   if (now > best.value * 1.001) return 'improved';
   // A tired session with only fresh ones to compare with: beating them counts,
@@ -175,22 +219,26 @@ function pickProgression(days, ctx) {
     const sessions = ctx.byExercise.get(key) || [];
     const last = sessions[sessions.length - 1];
     if (!last) return;
-    const u = last.unit || 'lbs';
-    const target = Math.max(...sessions.slice(-4).map(s => convertWeight(bestEstimate(judgedSets(s)), s.unit || 'lbs', u) || 0));
-    const top = judgedSets(last).reduce((a, s) => ((estimateOneRm(s.weight, s.reps) || 0) > (estimateOneRm(a.weight, a.reps) || 0) ? s : a));
-    const w = Number(top.weight), r = Number(top.reps);
-    if (!(w > 0) || !(r > 0) || !(target > 0)) return;
+    const u = last.unit || 'lbs', kind = entryKind(last), bw = bodyweightIn(u, last), side = !!last.side;
+    const target = Math.max(...sessions.slice(-4).map(x => judgedBest(x, u) || 0));
+    const top = topSet(judgedSets(last), kind, bw);
+    if (!top) return;
+    const w = Number(top.weight) || 0, r = Number(top.reps);
+    if ((kind === 'weight' && !(w > 0)) || !(r > 0) || !(target > 0)) return;
     const step = unitStep(u);
-    const next = r >= 12 ? { kind: 'weight', weight: w + step, reps: Math.max(1, r - 2) } : { kind: 'reps', weight: w, reps: r + 1 };
-    const score = (estimateOneRm(next.weight, next.reps) || 0) / target;
+    // Holds: 5 s longer. Reps: one more, until 12, then more load and 2 fewer reps.
+    const next = kind === 'time' ? { kind: 'time', weight: w, reps: r + 5 }
+      : r >= 12 ? { kind: 'weight', weight: w + step, reps: Math.max(1, r - 2) } : { kind: 'reps', weight: w, reps: r + 1 };
+    const score = (setScore(next.weight, next.reps, kind, bw) || 0) / target;
     if (best && score <= best.score) return;
     const name = findExercise(key)?.name || last.exercise;
     const shown = v => round1(convertWeight(v, u, unit()));
+    const show = x => formatSet({ weight: shown(x.weight), reps: x.reps }, kind, side);
     best = {
       key, score,
-      text: next.kind === 'reps'
-        ? `${name}: aim for ${shown(w)} × ${r + 1} on your top set (one more rep).`
-        : `${name}: go up to ${shown(next.weight)} × ${next.reps} (+${shown(step)} ${unit()}, fewer reps).`,
+      text: next.kind === 'time' ? `${name}: hold ${show(next)} on your top set (+5 s).`
+        : next.kind === 'reps' ? `${name}: aim for ${show(next)} on your top set (one more rep).`
+        : `${name}: go up to ${show(next)} (+${shown(step)} ${unit()}, fewer reps).`,
     };
   });
   return best;
