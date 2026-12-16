@@ -97,7 +97,7 @@
 [data-theme="desktop"] progress::-webkit-progress-bar { background: #fff; }
 [data-theme="desktop"] progress::-webkit-progress-value { background: repeating-linear-gradient(90deg, #000080 0 8px, transparent 8px 10px); }
 [data-theme="desktop"] progress::-moz-progress-bar { background: repeating-linear-gradient(90deg, #000080 0 8px, transparent 8px 10px); }
-[data-theme="desktop"] .goal-row.met progress::-webkit-progress-value { background: repeating-linear-gradient(90deg, #808080 0 8px, transparent 8px 10px); }
+[data-theme="desktop"] .goal-row.met progress::-webkit-progress-value { background: repeating-linear-gradient(90deg, #008000 0 8px, transparent 8px 10px); }
 
 /* Logging */
 [data-theme="desktop"] .num-input { font-weight: 600; letter-spacing: 0; }
@@ -325,7 +325,7 @@
 [data-theme="lcd"] progress::-webkit-progress-bar { background: #9bbc0f; }
 [data-theme="lcd"] progress::-webkit-progress-value { background: repeating-linear-gradient(90deg, #0f380f 0 6px, transparent 6px 8px); transition: width .4s steps(4); }
 [data-theme="lcd"] progress::-moz-progress-bar { background: repeating-linear-gradient(90deg, #0f380f 0 6px, transparent 6px 8px); }
-[data-theme="lcd"] .goal-row.met progress::-webkit-progress-value { background: repeating-linear-gradient(90deg, #306230 0 6px, transparent 6px 8px); }
+[data-theme="lcd"] .goal-row.met progress::-webkit-progress-value { background: #0f380f; }
 [data-theme="lcd"] .ruler { -webkit-mask-image: none; mask-image: none; border-top: 2px solid #0f380f; border-bottom: 2px solid #0f380f; }
 [data-theme="lcd"] .tick, [data-theme="lcd"] .tick.major { background: #0f380f; border-radius: 0; }
 [data-theme="lcd"] .ruler-mark { background: #0f380f; width: 6px; margin-left: -3px; }
@@ -433,7 +433,7 @@
 [data-theme="chrome"] progress::-webkit-progress-bar { background: var(--lcd); }
 [data-theme="chrome"] progress::-webkit-progress-value { background: repeating-linear-gradient(90deg, #7dff6a 0 5px, transparent 5px 7px); filter: drop-shadow(0 0 3px rgba(125, 255, 106, .7)); }
 [data-theme="chrome"] progress::-moz-progress-bar { background: repeating-linear-gradient(90deg, #7dff6a 0 5px, transparent 5px 7px); }
-[data-theme="chrome"] .goal-row.met progress::-webkit-progress-value { background: repeating-linear-gradient(90deg, #c8a64a 0 5px, transparent 5px 7px); }
+[data-theme="chrome"] .goal-row.met progress::-webkit-progress-value { background: repeating-linear-gradient(90deg, #7dff6a 0 5px, transparent 5px 7px); box-shadow: 0 0 6px rgba(125,255,106,.6); }
 [data-theme="chrome"] .ring-fg { filter: drop-shadow(0 0 6px rgba(125, 255, 106, .7)); }
 [data-theme="chrome"] .ring-bg { stroke: #0a0f0a; }
 [data-theme="chrome"] .ring svg { background: radial-gradient(circle, #0a0e0a 58%, transparent 59%); border-radius: 50%; }

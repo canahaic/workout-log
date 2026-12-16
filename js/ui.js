@@ -86,3 +86,89 @@ export function swipeDown(el, dismiss, canStart = () => true) {
     }
   });
 }
+
+/* ---------- Dial feedback: a tiny vibration and a short "tock" ---------- */
+// The sound is synthesized (no audio file): a burst of filtered noise for the
+// crisp edge plus a quick falling blip for body. Both can be switched off in
+// Settings → Preferences.
+let audio = null, noise = null, lastTick = 0;
+function audioReady() {
+  if (audio) return audio;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  audio = new Ctx();
+  noise = audio.createBuffer(1, Math.floor(audio.sampleRate * 0.03), audio.sampleRate);
+  const d = noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  return audio;
+}
+// Phones only allow sound after a tap; unlock it on the first one.
+document.addEventListener('pointerdown', () => { const a = audioReady(); if (a?.state === 'suspended') a.resume(); }, { capture: true, passive: true });
+
+export function tick({ haptics = true, sound = true } = {}) {
+  const now = performance.now();
+  if (now - lastTick < 28) return;      // a fast spin shouldn't buzz continuously
+  lastTick = now;
+  if (haptics) navigator.vibrate?.(6);
+  if (!sound) return;
+  const a = audioReady();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime;
+  const src = a.createBufferSource(); src.buffer = noise;
+  const band = a.createBiquadFilter(); band.type = 'bandpass'; band.frequency.value = 3200; band.Q.value = 1.3;
+  const g1 = a.createGain(); g1.gain.setValueAtTime(0.32, t); g1.gain.exponentialRampToValueAtTime(0.001, t + 0.025);
+  src.connect(band).connect(g1).connect(a.destination);
+  src.start(t); src.stop(t + 0.03);
+  const osc = a.createOscillator(); osc.type = 'sine';
+  osc.frequency.setValueAtTime(1500, t); osc.frequency.exponentialRampToValueAtTime(650, t + 0.02);
+  const g2 = a.createGain(); g2.gain.setValueAtTime(0.18, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+  osc.connect(g2).connect(a.destination);
+  osc.start(t); osc.stop(t + 0.035);
+}
+// A short beep for the get-ready countdown (higher on "go").
+export function beep(high = false) {
+  const a = audioReady();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime, osc = a.createOscillator(), g = a.createGain();
+  osc.frequency.value = high ? 1320 : 880;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + (high ? 0.35 : 0.12));
+  osc.connect(g).connect(a.destination); osc.start(t); osc.stop(t + 0.4);
+}
+
+/* ---------- Keep the screen on while a timer runs ---------- */
+let lock = null, wantAwake = false;
+export async function keepAwake(on) {
+  wantAwake = on;
+  if (on && !lock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+    try {
+      lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', () => { lock = null; });
+      if (!wantAwake) { lock.release(); lock = null; }
+    } catch { /* not allowed (battery saver etc.): the timer still works */ }
+  } else if (!on && lock) {
+    lock.release(); lock = null;
+  }
+}
+// The browser drops the lock when the app is hidden; take it again on return.
+document.addEventListener('visibilitychange', () => { if (wantAwake && document.visibilityState === 'visible') keepAwake(true); });
+
+/* ---------- Horizontal swipe (the week strip) ---------- */
+// Calls onSwipe(-1) for a swipe left (forward) and onSwipe(1) for right (back).
+// Returns a function that tells a click handler to ignore the click a swipe ends with.
+export function swipeSideways(el, onSwipe) {
+  let x0 = null, y0 = 0, swiped = 0;
+  el.addEventListener('touchstart', e => { if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    if (x0 === null) return;
+    const dx = e.touches[0].clientX - x0;
+    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(e.touches[0].clientY - y0)) el.style.transform = `translateX(${dx / 3}px)`;
+  }, { passive: true });
+  el.addEventListener('touchend', e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    el.style.transform = '';
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) { swiped = Date.now(); onSwipe(dx > 0 ? 1 : -1); }
+  });
+  return () => Date.now() - swiped < 400;
+}

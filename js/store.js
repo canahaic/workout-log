@@ -43,6 +43,10 @@ export function normalizeSettings(v) {
     stallThreshold: clampInt(v.stallThreshold, 2, 6, 3),
     soreThreshold: clampInt(v.soreThreshold, 2, 4, 2),
     restSeconds: clampInt(v.restSeconds, 0, 600, 120),
+    holdCountdown: clampInt(v.holdCountdown, 0, 30, 5),        // get-ready seconds before a timed hold
+    haptics: v.haptics !== false,
+    clickSound: v.clickSound !== false,
+    goalSort: ['default', 'most', 'least'].includes(v.goalSort) ? v.goalSort : 'default',
     recentWeeks: clampInt(v.recentWeeks, 1, 26, 4),        // window for "recent best" comparisons
     bodyweight: Number(v.bodyweight) > 0 ? Number(v.bodyweight) : '',   // for bodyweight exercises; '' = not given
     bodyweightUnit: UNITS.includes(v.bodyweightUnit) ? v.bodyweightUnit : (UNITS.includes(v.unit) ? v.unit : 'lbs'),

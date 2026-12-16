@@ -18,7 +18,7 @@ import {
 } from './analysis.js';
 import { openEntryEditor, openDayNotes } from './history.js';
 import { renderBackupBanner } from './backup.js';
-import { toast, celebrate, progressBar, closeOnBackdrop, swipeDown } from './ui.js';
+import { toast, celebrate, progressBar, closeOnBackdrop, swipeDown, tick, beep, keepAwake, swipeSideways } from './ui.js';
 
 const icon = id => `<svg class="icon"><use href="#i-${id}"/></svg>`;
 const TICK = 11;                       // px per weight step on the ruler
@@ -40,11 +40,37 @@ let recentCelebrated = false;           // the small "recent best" celebration, 
 let kind = 'weight';                   // weight | bodyweight | time (see analysis.js)
 let side = false;                      // sets are per side
 let bwPromptHidden = false;            // "Not now" on the bodyweight question, until the app reopens
-const hold = { on: false, start: 0, timer: 0, target: 0, buzzed: false }; // stopwatch for timed holds
+// Timed holds: a get-ready countdown, then a countdown from the planned
+// seconds that flashes at zero and keeps going into overtime until stopped.
+const hold = { phase: '', start: 0, readyEnd: 0, timer: 0, target: 0, saved: '', shown: null, zeroed: false };
+let over = 0;                          // seconds held past the target, offered as "+N s"
+// Superset: the other exercise's whole logging state, swapped in and out.
+// lead = the exercise the round starts with; rest comes after the other one.
+let superset = null;                   // { other: slot, lead: key }
+let pickerMode = 'add';                // add | partner (choosing a superset partner)
 let mode = 'today';                    // today | log | rest
 const rest = { on: false, end: 0, total: 0, timer: 0, buzzed: false }; // on: running, open or minimized
 
 export const currentName = () => exName;
+
+const slot = () => ({ exName, sets, active, isDeload, sore, note, deloadDismissed, edited, draftId, recentCelebrated, kind, side });
+function applySlot(o) {
+  ({ exName, sets, active, isDeload, sore, note, deloadDismissed, edited, draftId, recentCelebrated, kind, side } = o);
+}
+// Both open exercises (the one on screen first).
+const openSlots = () => (exName ? [slot(), ...(superset ? [superset.other] : [])] : []);
+const workingDone = o => o.sets.filter(s => s.done && s.working && Number(s.reps) > 0).length;
+const loggedCount = o => o.sets.filter(s => s.done).length;
+function swapSlots() {
+  if (!superset) return;
+  if (hold.phase) stopHold(true);
+  hideOver();
+  const cur = slot();
+  applySlot(superset.other);
+  superset.other = cur;
+}
+const feel = () => tick({ haptics: settings.haptics, sound: settings.clickSound });
+const syncWake = () => keepAwake(rest.on || !!hold.phase);
 
 /* =====================================================================
    Helpers
@@ -141,18 +167,25 @@ function renderSetList() {
   }).join('');
 }
 
-function renderRuler(value) {
-  const step = unitStep(), v = Number(value) || 0, base = roundTo(v, step), ticks = [];
+// The two dials: weight (one tick per weight step, a label every 4) and
+// reps / seconds (one tick per rep or second, a label every 5).
+const DIALS = {
+  weight: { ruler: 'ruler', track: 'rulerTrack', step: () => unitStep(), every: 4, min: () => (kind === 'bodyweight' ? -Math.floor(bw()) : 0), field: 'weight', input: 'weightInput' },
+  reps: { ruler: 'repsRuler', track: 'repsTrack', step: () => 1, every: 5, min: () => 0, field: 'reps', input: 'repsInput' },
+};
+function drawDial(d, value) {
+  const step = d.step(), v = Number(value) || 0, base = roundTo(v, step), ticks = [], min = d.min();
   for (let i = -16; i <= 16; i++) {
     const tv = base + i * step;
-    if (tv < (kind === 'bodyweight' ? -bw() : 0)) continue;
-    const major = Math.abs(roundTo(tv / (step * 4), 1) - tv / (step * 4)) < 1e-9;
+    if (tv < min) continue;
+    const major = Math.abs(roundTo(tv / (step * d.every), 1) - tv / (step * d.every)) < 1e-9;
     const x = (i - (v - base) / step) * TICK;
     ticks.push(`<span class="tick${major ? ' major' : ''}" style="--x:${x}px">${major && i ? `<b>${round1(tv)}</b>` : ''}</span>`);
   }
-  $('rulerTrack').innerHTML = ticks.join('');
-  $('ruler').setAttribute('aria-valuenow', String(v));
+  $(d.track).innerHTML = ticks.join('');
+  $(d.ruler).setAttribute('aria-valuenow', String(v));
 }
+const renderRuler = value => drawDial(DIALS.weight, value);
 
 // Inputs size to their number so the unit sits right after it.
 const fit = input => input.style.setProperty('--chars', Math.max(1, input.value.length || 1));
@@ -178,13 +211,31 @@ function renderEditor({ keepInputs = false } = {}) {
   });
   $('workingToggle').setAttribute('aria-pressed', String(!!s.working));
   $('soreToggle').setAttribute('aria-pressed', String(sore));
-  $('noteBtn').classList.toggle('has-note', !!note);
-  $('noteBtn').setAttribute('aria-label', note ? 'Edit note' : 'Add a note');
+  $('logMore').classList.toggle('has-note', !!note);
   renderRuler(s.weight);
+  if (!hold.phase) drawDial(DIALS.reps, s.reps);
+  $('repsRuler').setAttribute('aria-label', `${kind === 'time' ? 'Seconds' : 'Reps'}, drag to change`);
   $('logSetLabel').textContent = s.done ? `Update set ${active + 1}` : `Log set ${active + 1}`;
-  const logged = sets.filter(x => x.done).length;
+  const logged = openSlots().reduce((n, o) => n + loggedCount(o), 0);
   $('finishExercise').classList.toggle('hidden', !logged);
-  $('finishCount').textContent = plural(logged, 'set');
+  renderFinishLabels();
+  $('ssSwap').classList.toggle('hidden', !superset);
+  if (superset) {
+    $('ssName').textContent = superset.other.exName;
+    $('ssSwap').setAttribute('aria-label', `Superset: switch to ${superset.other.exName}`);
+  }
+}
+// "Finish Bench Press · 3 sets" (or "Finish both · 3 + 2 sets" in a superset),
+// on the logging screen and the rest timer.
+function renderFinishLabels() {
+  const name = superset ? 'Finish both' : `Finish ${exName}`;
+  const count = superset ? `${loggedCount(slot())} + ${loggedCount(superset.other)} sets` : plural(loggedCount(slot()), 'set');
+  $('finishName').textContent = name;
+  $('finishCount').textContent = count;
+  $('restFinish').querySelector('.finish-name').textContent = name;
+  $('restFinish').querySelector('small').textContent = count;
+  $('finishExercise').setAttribute('aria-label', `${name}, ${count}`);
+  $('restFinish').setAttribute('aria-label', `${name}, ${count}`);
 }
 
 // Estimate, PR colours, glowing + buttons and the hint under the sets.
@@ -260,42 +311,96 @@ function renderLog() {
   renderGuidance();
 }
 
-/* ---------- Stopwatch for timed holds ---------- */
-// Counts up into the seconds field; buzzes once at the planned time.
+/* ---------- Timed holds ---------- */
+// Get ready (Settings → Training), then count down from the planned seconds.
+// At zero the screen flashes and the count carries on into overtime. On stop:
+// past zero, the set gets the planned time and "+N s over" can add the rest
+// (reaching for the phone shouldn't count); before zero, the time held.
+const clock = secs => `${secs < 0 ? '+' : ''}${Math.floor(Math.abs(secs) / 60)}:${String(Math.abs(secs) % 60).padStart(2, '0')}`;
 function startHold() {
-  Object.assign(hold, { on: true, start: Date.now(), target: num(sets[active].reps) || 0, buzzed: false });
-  $('holdBtn').classList.add('running');
+  hideOver();
+  const s = sets[active];
+  Object.assign(hold, { target: Math.max(0, num(s.reps) || 0), saved: s.reps, shown: null, zeroed: false });
   clearInterval(hold.timer);
-  hold.timer = setInterval(tickHold, 200);
+  $('holdBtn').classList.add('running');
+  document.body.classList.add('holding');
+  if (settings.holdCountdown > 0) {
+    hold.phase = 'ready';
+    hold.readyEnd = Date.now() + settings.holdCountdown * 1000;
+  } else beginHold();
+  hold.timer = setInterval(tickHold, 100);
+  syncWake();
   tickHold();
 }
-function tickHold() {
-  const secs = Math.floor((Date.now() - hold.start) / 1000);
-  $('repsInput').value = String(secs);
+function beginHold() {
+  hold.phase = 'hold';
+  hold.start = Date.now();
+  hold.shown = null;
+  navigator.vibrate?.(180);
+  beep(true);
+}
+function showHold(value, label) {
+  $('repsInput').value = String(value);
   fit($('repsInput'));
-  $('holdLabel').textContent = `Stop · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  if (hold.target && secs >= hold.target && !hold.buzzed) {
-    hold.buzzed = true;
-    navigator.vibrate?.([150, 80, 150]);
-    toast(`${hold.target} s reached`);
+  $('repsLabel').textContent = label;
+}
+function tickHold() {
+  const now = Date.now();
+  if (hold.phase === 'ready') {
+    const left = Math.ceil((hold.readyEnd - now) / 1000);
+    if (left <= 0) { beginHold(); return tickHold(); }
+    if (left !== hold.shown) { hold.shown = left; navigator.vibrate?.(30); beep(); }
+    showHold(left, 'GET READY');
+    $('holdLabel').textContent = 'Cancel';
+    return;
+  }
+  const secs = Math.floor((now - hold.start) / 1000);
+  if (!hold.target) {                  // nothing planned: just count up
+    showHold(secs, `SECONDS${side ? ' / SIDE' : ''}`);
+    $('holdLabel').textContent = `Stop · ${clock(secs)}`;
+    return;
+  }
+  const left = hold.target - secs;
+  showHold(left, left > 0 ? 'SECONDS LEFT' : 'OVERTIME');
+  $('holdLabel').textContent = left > 0 ? `Stop · ${clock(left)} left` : `Stop · ${clock(left)} over`;
+  if (left <= 0 && !hold.zeroed) {
+    hold.zeroed = true;
+    navigator.vibrate?.([250, 100, 250, 100, 250]);
+    beep(true);
+    document.body.classList.add('hold-zero');
   }
 }
-// keep: put the time held into the set; otherwise just stop.
+// keep: put the result into the set; otherwise put the planned value back.
 function stopHold(keep) {
-  if (!hold.on) return;
+  if (!hold.phase) return;
+  const phase = hold.phase, held = Math.floor((Date.now() - hold.start) / 1000);
   clearInterval(hold.timer);
-  hold.on = false;
+  hold.phase = '';
+  document.body.classList.remove('holding', 'hold-zero');
   $('holdBtn').classList.remove('running');
   $('holdLabel').textContent = 'Start hold';
-  if (keep && exName) {
-    sets[active].reps = String(Math.floor((Date.now() - hold.start) / 1000));
-    $('repsInput').value = sets[active].reps;
+  syncWake();
+  if (!exName) return;
+  const s = sets[active];
+  if (keep && phase === 'hold' && held > 0) {
+    if (hold.target && held >= hold.target) {
+      s.reps = String(hold.target);
+      over = held - hold.target;
+      if (over > 0) showOver();
+    } else s.reps = String(held);
+    $('repsInput').value = s.reps;
     afterEdit();
-  } else if (exName) {
-    $('repsInput').value = sets[active]?.reps ?? '';
-    fit($('repsInput'));
+  } else {
+    s.reps = hold.saved;
+    $('repsInput').value = s.reps ?? '';
+    renderEditor({ keepInputs: true });
   }
 }
+function showOver() {
+  $('overBtn').innerHTML = `${icon('plus')}<span>${over} s over the target. Tap to add it (${num(sets[active].reps) + over} s)</span>`;
+  $('overBtn').classList.remove('hidden');
+}
+function hideOver() { over = 0; $('overBtn')?.classList.add('hidden'); }
 
 // After the big editor changes: everything except the inputs being typed in.
 function afterEdit() {
@@ -314,7 +419,8 @@ function nudge(what, dir) {
     s.weight = String(Math.max(min, roundTo((wNum(s) || 0) + dir * step, step)));
     $('weightInput').value = s.weight;
   } else {
-    if (hold.on) stopHold(false);
+    if (hold.phase) stopHold(false);
+    hideOver();
     s.reps = String(Math.max(0, (num(s.reps) || 0) + dir * repStep()));
     $('repsInput').value = s.reps;
   }
@@ -322,7 +428,8 @@ function nudge(what, dir) {
 }
 
 function select(i) {
-  if (hold.on) stopHold(true);
+  if (hold.phase) stopHold(true);
+  hideOver();
   active = Math.max(0, Math.min(i, sets.length - 1));
   renderLog();
   saveDraft();
@@ -338,7 +445,8 @@ function removeSet(i) {
 // Marks the set in the editor as done, moves on to the next one (adding a
 // copy of this set if none is left) and starts the rest timer.
 function logSet() {
-  if (hold.on) stopHold(true);
+  if (hold.phase) stopHold(true);
+  hideOver();
   const s = sets[active];
   if (!valid(s)) { toast(kind === 'time' ? 'Enter the seconds first' : 'Enter the reps first'); $('repsInput').focus(); return; }
   const wasDone = s.done;
@@ -352,9 +460,17 @@ function logSet() {
   const logged = active;
   const cheered = cheer(logged);
   active = next;
-  saveDraft();
   if (s.working && !cheered) weeklyToast();
-  if (settings.restSeconds > 0) startRest(logged);
+  const sub = `${superset ? `${exName} · ` : ''}Set ${logged + 1} logged · ${fmt(clean(s))}`;
+  // Superset: straight on to the other exercise; rest after each round.
+  if (superset) {
+    const fromLead = exKey(exName) === superset.lead;
+    swapSlots();
+    saveDraft();
+    if (fromLead) { renderLog(); if (!cheered) toast(`Superset · ${exName}, set ${active + 1}`); return; }
+  }
+  saveDraft();
+  if (settings.restSeconds > 0) startRest(sub);
   else renderLog();
 }
 
@@ -396,29 +512,32 @@ function liveWeekly() {
   const { counts } = weeklyVolume();
   const p = exName && profileFor(exName);
   if (hasMuscles(p) && inWeek() && !isDeload) addVolume(counts, p, sets.filter(s => s.done && s.working && valid(s)).length);
+  const o = superset?.other, po = o && profileFor(o.exName);
+  if (hasMuscles(po) && inWeek() && !o.isDeload) addVolume(counts, po, workingDone(o));
   return counts;
 }
 
 /* =====================================================================
    Rest timer
    ===================================================================== */
-function startRest(loggedIndex) {
-  const s = sets[loggedIndex];
+function startRest(sub) {
   rest.total = settings.restSeconds;
   rest.end = Date.now() + rest.total * 1000;
   rest.buzzed = false;
-  $('restSub').textContent = `Set ${loggedIndex + 1} logged · ${s.weight} × ${s.reps}`;
+  $('restSub').textContent = sub;
   renderLog();                         // keeps the logging screen current underneath
   renderRestNext();
   setMode('rest');
   rest.on = true;
+  syncWake();
   clearInterval(rest.timer);
   rest.timer = setInterval(tickRest, 250);
   tickRest();
 }
 function renderRestNext() {
   const n = sets[active], o = overload();
-  $('restNextSet').textContent = `Set ${active + 1}`;
+  $('restNextSet').textContent = superset ? `${exName} · set ${active + 1}` : `Set ${active + 1}`;
+  renderFinishLabels();
   $('restNextValue').textContent = n.reps === '' ? '—' : fmt(clean(n));
   $('restNextHint').textContent = !o.about ? ''
     : o.reps ? `${kind === 'time' ? '5 seconds more' : 'One more rep'} than this beats ${o.about.phrase}`
@@ -459,6 +578,7 @@ function openRest() {
 // Done resting (start the set, finish, discard): the timer goes away.
 function endRest() {
   rest.on = false;
+  syncWake();
   clearInterval(rest.timer);
   document.body.classList.remove('rest-over', 'rest-min');
   $('restPill').classList.add('hidden');
@@ -489,7 +609,7 @@ function dayMuscles(date, live) {
   const counts = Object.fromEntries(MUSCLES.map(([m]) => [m, 0]));
   const add = (name, n) => { const p = profileFor(name); if (n && hasMuscles(p)) addVolume(counts, p, n); };
   dayEntries(date).forEach(w => add(w.exercise, w.sets.filter(x => x.working).length));
-  if (live) add(exName, sets.filter(x => x.done && x.working && valid(x)).length);
+  if (live) openSlots().forEach(o => add(o.exName, workingDone(o)));
   return MUSCLES.filter(([m]) => counts[m] > 0).map(([m, label]) => ({ m, label, n: counts[m] })).sort((a, b) => b.n - a.n);
 }
 
@@ -526,7 +646,7 @@ function renderToday() {
 
   const entries = dayEntries(date);
   const live = !!exName && exDate === date;   // the open exercise belongs to this day
-  const names = [...entries.map(w => w.exercise), ...(live ? [exName] : [])];
+  const names = [...entries.map(w => w.exercise), ...(live ? openSlots().map(o => o.exName) : [])];
   const { title, regions } = dayTitle(date, names);
   $('dayTitle').textContent = title;
   $('daySub').textContent = names.length ? `${regions.join(' · ')}${regions.length ? ' · ' : ''}${plural(new Set(names.map(exKey)).size, 'exercise')}` : 'Nothing logged yet';
@@ -535,6 +655,7 @@ function renderToday() {
   const d = new Date(date + 'T00:00:00'), monday = new Date(d);
   monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   const trained = new Set(workouts.map(w => w.date));
+  $('weekStrip').dataset.week = localDateStr(monday);
   $('weekStrip').innerHTML = Array.from({ length: 7 }, (_, i) => {
     const day = new Date(monday); day.setDate(monday.getDate() + i);
     const ds = localDateStr(day), label = day.toLocaleDateString(undefined, { weekday: 'narrow' });
@@ -570,10 +691,14 @@ function renderToday() {
   if (live) {
     const n = sets.filter(s => s.done).length;
     rows.unshift(`<button type="button" class="ex-card live" id="resumeExercise">
-      <span class="ex-main"><strong>${escapeHtml(exName)}</strong><small>In progress · ${n ? `${plural(n, 'set')} logged, ` : ''}set ${active + 1} next</small></span>
+      <span class="ex-main"><strong>${escapeHtml(exName)}${superset ? ` + ${escapeHtml(superset.other.exName)}` : ''}</strong><small>${superset ? 'Superset' : 'In progress'} · ${n ? `${plural(n, 'set')} logged, ` : ''}set ${active + 1} next</small></span>
       <span class="resume">Resume</span></button>`);
   }
-  $('todayList').innerHTML = rows.join('') || '<p class="empty">Nothing logged on this day yet.</p>';
+  // A faint suggestion for what to do next, today only, when nothing is open.
+  const tip = date === today && !exName ? todaySuggestion(date) : null;
+  $('todayList').innerHTML = (rows.join('') || (tip ? '' : '<p class="empty">Nothing logged on this day yet.</p>')) +
+    (tip ? `<button type="button" class="suggest-line" data-suggest="${escapeHtml(tip.name)}">
+      <span>${rows.length ? 'Next' : 'Try'}: <b>${escapeHtml(tip.name)}</b></span><small>${escapeHtml(tip.why)}</small></button>` : '');
   // While an exercise is open, the main button goes back to it instead.
   $('addExerciseBtn').innerHTML = exName
     ? `${icon('back')}<span>Resume ${escapeHtml(exName)}</span>${exDate !== date ? `<small>${escapeHtml(shortDate(exDate))}</small>` : ''}`
@@ -595,6 +720,7 @@ function loadExercise(name) {
   edited = false;
   kind = typeOf(exName);
   side = perSide(exName);
+  hideOver();
   const last = latestRegular(exName);
   sets = last ? setsInUnit(last) : [{ weight: kind === 'weight' ? '' : '0', reps: '', working: true, done: false, touched: false }];
   active = 0;
@@ -630,7 +756,9 @@ export function resetLogForm() {
   note = '';
   deloadDismissed = '';
   edited = false;
+  superset = null;
   stopHold(false);
+  hideOver();
   endRest();
   setMode('today');
   refreshLog();
@@ -639,6 +767,15 @@ export function resetLogForm() {
 function discardExercise() {
   if (hasProgress() && !confirm(`Discard ${exName}? Its logged sets will be cleared.`)) return;
   $('detailSheet').close();
+  if (superset) {                      // keep going with the other exercise on its own
+    const gone = exName;
+    applySlot(superset.other);
+    superset = null;
+    saveDraft();
+    renderLog();
+    toast(`${gone} discarded`);
+    return;
+  }
   resetLogForm();
   clearDraft();
 }
@@ -653,7 +790,7 @@ function finishExercise() {
   // A second tap right after saving lands on the Today screen: ignore it.
   if (Date.now() - lastSaveAt < 1500 && !exName) return;
   if (!exName) return;
-  if (hold.on) stopHold(true);
+  if (hold.phase) stopHold(true);
   const s = pendingSet();
   if (s) {
     $('finishTitle').textContent = `Set ${active + 1} isn't logged`;
@@ -663,34 +800,68 @@ function finishExercise() {
   }
   saveEntry();
 }
-function saveEntry({ cheered = false } = {}) {
-  const date = exDate, done = doneSets();
-  if (!exName) return;
-  if (!done.length) { toast('Log at least one set first'); return; }
-  endRest();
-
-  const exercise = canonicalName(exName);
-  const before = weeklyVolume().counts;
-  // The draft id makes saving idempotent: a double tap or a restored draft
-  // that was already saved can't create a duplicate entry.
+// Adds the exercise on screen to the log (once: the draft id makes saving
+// idempotent, so a double tap or an already-saved draft can't duplicate it).
+function pushEntry() {
+  const done = doneSets(), exercise = canonicalName(exName);
+  if (!done.length) return '';
   if (!workouts.some(w => w.id === draftId)) {
     workouts.push({
-      id: draftId, date, exercise, unit: unit(), sets: done, sore, isDeload,
+      id: draftId, date: exDate, exercise, unit: unit(), sets: done, sore, isDeload,
       ...(kind !== 'weight' ? { kind } : {}), ...(side ? { side } : {}),
       // Bodyweight at the time, so later changes to it don't rewrite history.
       ...(kind !== 'weight' && hasBodyweight() ? { bodyweight: round1(bw()) } : {}),
       ...(note ? { note } : {}), createdAt: new Date().toISOString(),
     });
-    exName = '';                       // so the re-render after saving shows Today
-    saveWorkouts();
   }
+  return exercise;
+}
+function saveEntry({ cheered = false } = {}) {
+  if (!exName) return;
+  if (!openSlots().some(o => o.sets.some(x => x.done))) { toast('Log at least one set first'); return; }
+  endRest();
+  const before = weeklyVolume().counts;
+  const saved = [pushEntry()];
+  if (superset) { applySlot(superset.other); superset = null; saved.push(pushEntry()); }
+  exName = '';                         // so the re-render after saving shows Today
+  saveWorkouts();
   clearDraft();
   lastSaveAt = Date.now();
   const after = weeklyVolume().counts;
   const justMet = MUSCLES.filter(([m]) => settings.goals[m] && before[m] < settings.goals[m] && after[m] >= settings.goals[m]).map(([, l]) => l);
   resetLogForm();
   if (justMet.length) celebrate(`🎉 ${justMet.join(' & ')} goal hit for the week!`);
-  else if (!cheered) toast(`${exercise} saved`);
+  else if (!cheered) toast(`${saved.filter(Boolean).join(' & ')} saved`);
+}
+
+/* ---------- Superset ---------- */
+function startSuperset(name) {
+  const a = slot();
+  draftId = newId();
+  loadExercise(name);
+  const b = slot();
+  applySlot(a);
+  superset = { other: b, lead: exKey(a.exName) };
+  saveDraft();
+  renderLog();
+  toast(`Superset: ${exName} + ${b.exName}. Logging a set switches exercise.`);
+}
+// Ending it saves the other exercise if it has logged sets.
+function endSuperset() {
+  const o = superset.other;
+  let msg = `${o.exName} dropped from the superset`;
+  if (o.sets.some(x => x.done)) {
+    const cur = slot();
+    applySlot(o);
+    const name = pushEntry();
+    saveWorkouts();
+    applySlot(cur);
+    msg = `${name} saved; carrying on with ${exName}`;
+  }
+  superset = null;
+  saveDraft();
+  renderLog();
+  toast(msg);
 }
 
 /* =====================================================================
@@ -713,15 +884,63 @@ const inRegion = name => region === 'All' || (profileFor(name)?.primary || []).s
 
 // The goal muscle furthest behind this week (that this filter can show), and
 // the most recently used exercise that works it as a primary muscle.
-function suggestion() {
-  const counts = liveWeekly(), pool = suggestionPool().filter(e => inRegion(e.name) && exKey(e.name) !== exKey(exName));
-  const behind = MUSCLES.map(([id]) => ({ id, short: settings.goals[id] - counts[id] }))
+const shortText = m => `${muscleLabel(m.id)} ${m.short === 1 ? 'is 1 set' : `is ${round1(m.short)} sets`} short of this week's goal`;
+// Goal muscles still short this week, furthest behind first.
+function behindMuscles() {
+  const counts = liveWeekly();
+  return MUSCLES.map(([id]) => ({ id, short: settings.goals[id] - counts[id] }))
     .filter(m => settings.goals[m.id] > 0 && m.short > 0).sort((a, b) => b.short - a.short);
-  for (const m of behind) {
+}
+// The first muscle in the list with an exercise in the pool (most recently used first).
+function goalPick(pool, muscles) {
+  for (const m of muscles) {
     const pick = pool.find(e => profileFor(e.name)?.primary.includes(m.id));
-    if (pick) return `<h3>Suggested</h3>${pickRow(pick.name, `${muscleLabel(m.id)} ${m.short === 1 ? 'is 1 set' : `is ${round1(m.short)} sets`} short of this week's goal`, ' suggest')}`;
+    if (pick) return { name: pick.name, m };
   }
-  return '';
+  return null;
+}
+function suggestion() {
+  const pool = suggestionPool().filter(e => inRegion(e.name) && exKey(e.name) !== exKey(exName));
+  const pick = goalPick(pool, behindMuscles());
+  return pick ? `<h3>Suggested</h3>${pickRow(pick.name, shortText(pick.m), ' suggest')}` : '';
+}
+
+// Today's faint suggestion. Mixes what's done today with what's behind:
+// once you've started, stay on the day's muscle group (your usual next
+// exercise if it helps a goal, else the group's furthest-behind muscle);
+// on an empty day, the muscle furthest behind that you didn't train
+// yesterday; with no goals set, the group you trained longest ago.
+function todaySuggestion(date) {
+  const done = new Set(dayEntries(date).map(w => exKey(w.exercise)));
+  const pool = suggestionPool().filter(e => !done.has(e.key));
+  const behind = behindMuscles();
+  const primary = name => profileFor(name)?.primary || [];
+  if (done.size) {
+    const plan = dayPlan(date), { regions } = dayTitle(date, dayEntries(date).map(w => w.exercise));
+    const helps = plan?.next && behind.find(m => primary(plan.next.name).includes(m.id));
+    if (helps) return { name: plan.next.name, why: `Your usual next after ${plan.next.after} · ${shortText(helps)}` };
+    const here = goalPick(pool, behind.filter(m => regions.includes(muscleRegion(m.id))));
+    if (here) return { name: here.name, why: shortText(here.m) };
+    if (plan?.next) return { name: plan.next.name, why: `You did this after ${plan.next.after} last time` };
+  }
+  const y = new Date(date + 'T00:00:00'); y.setDate(y.getDate() - 1);
+  const yesterday = new Set(dayEntries(localDateStr(y)).flatMap(w => primary(w.exercise)));
+  const pick = goalPick(pool, behind.filter(m => !yesterday.has(m.id))) || goalPick(pool, behind);
+  if (pick) return { name: pick.name, why: shortText(pick.m) };
+  if (behind.length || !workouts.length) return null;
+  // No goals: rotate to the body region trained longest ago.
+  const lastDone = new Map(), uses = new Map();
+  [...workouts].sort((a, b) => a.date.localeCompare(b.date)).forEach(w => primary(w.exercise).forEach(m => {
+    const r = muscleRegion(m);
+    lastDone.set(r, w.date);
+    if (!done.has(exKey(w.exercise))) uses.set(r, [...(uses.get(r) || []), w.exercise]);
+  }));
+  const [region, last] = [...lastDone].filter(([r]) => uses.get(r)?.length).sort((a, b) => a[1].localeCompare(b[1]))[0] || [];
+  if (!region || last >= date) return null;
+  const counts = new Map(); uses.get(region).forEach(n => counts.set(exKey(n), (counts.get(exKey(n)) || 0) + 1));
+  const key = [...counts].sort((a, b) => b[1] - a[1])[0][0];
+  const days = Math.round((new Date(date) - new Date(last)) / 864e5);
+  return { name: findExercise(key)?.name || key, why: `${region} last trained ${days === 1 ? 'yesterday' : `${days} days ago`}` };
 }
 
 // When the day already has exercises: what you did right after the latest one
@@ -779,7 +998,9 @@ function renderPicker() {
   $('pickerList').innerHTML = html;
 }
 
-function openPicker() {
+function openPicker(mode = 'add') {
+  pickerMode = mode;
+  $('pickerTitle').textContent = mode === 'partner' ? `Superset with ${exName}` : 'Add exercise';
   $('pickerDialog').classList.remove('searching');
   $('exerciseSearch').value = '';
   region = 'All';
@@ -789,10 +1010,24 @@ function openPicker() {
 }
 
 function choose(name) {
+  if (pickerMode === 'partner') {
+    $('pickerDialog').close();
+    pickerMode = 'add';
+    if (exKey(name) === exKey(exName)) { toast('Pick a different exercise'); return; }
+    startSuperset(name);
+    return;
+  }
   if (exName && exKey(name) !== exKey(exName) && hasProgress() &&
       !confirm(`Switch to ${canonicalName(name)}? The sets logged for ${exName} will be discarded.`)) return;
   $('pickerDialog').close();
-  if (exKey(name) !== exKey(exName)) { clearDraft(); loadExercise(name); }
+  if (exKey(name) !== exKey(exName)) {
+    const wasLead = superset && exKey(exName) === superset.lead;
+    if (superset && exKey(name) === exKey(superset.other.exName)) { swapSlots(); }
+    else {
+      clearDraft(); loadExercise(name);
+      if (wasLead) superset.lead = exKey(exName);
+    }
+  }
   setMode('log');
   renderLog();
 }
@@ -815,6 +1050,9 @@ function openDetails() {
        ...p.secondary.map(m => `<button type="button" class="chip" data-edit-muscles>${muscleLabel(m)} · ½</button>`)].join('');
   const link = $('exrxLink');
   link.href = exrxUrl(exName);
+  $('noteRowLabel').textContent = note ? 'Edit note' : 'Add a note';
+  $('noteRow').classList.toggle('has-note', !!note);
+  $('supersetLabel').textContent = superset ? `End superset with ${superset.other.exName}` : 'Superset with…';
   renderCountdown();
   $('detailSheet').showModal();
 }
@@ -848,6 +1086,7 @@ function saveDraft() {
     localStorage.setItem(STORAGE.draft, JSON.stringify({
       id: draftId, savedAt: new Date().toISOString(), date: exDate,
       exercise: exName, unit: unit(), kind, side, isDeload, sore, note, edited, active, sets,
+      ...(superset ? { superset: { lead: superset.lead, other: superset.other } } : {}),
     }));
   } catch { /* storage full or unavailable: nothing else to do */ }
 }
@@ -871,6 +1110,14 @@ function restoreDraft() {
   edited = d.edited ?? true;
   sets = d.sets.map(s => ({ weight: String(s.weight ?? ''), reps: String(s.reps ?? ''), working: !!s.working, done: !!s.done, touched: !!s.touched }));
   active = Math.min(Math.max(0, Number(d.active) || 0), sets.length - 1);
+  const o = d.superset?.other;
+  if (o && String(o.exName || '').trim() && Array.isArray(o.sets) && o.sets.length && !workouts.some(w => w.id === o.draftId)) {
+    superset = { lead: String(d.superset.lead || exKey(exName)), other: {
+      ...o, exName: String(o.exName).trim(), draftId: o.draftId || newId(), active: Math.min(Math.max(0, Number(o.active) || 0), o.sets.length - 1),
+      kind: ['weight', 'bodyweight', 'time'].includes(o.kind) ? o.kind : typeOf(o.exName), side: !!o.side,
+      sets: o.sets.map(s => ({ weight: String(s.weight ?? ''), reps: String(s.reps ?? ''), working: !!s.working, done: !!s.done, touched: !!s.touched })),
+    } };
+  }
   if (isDateStr(d.date)) $('workoutDate').value = d.date;
   exDate = $('workoutDate').value;
   setMode('log');
@@ -888,9 +1135,12 @@ export function refreshLog() {
 }
 export function onExerciseRenamed(oldKey, newName) {
   if (exKey(exName) === oldKey) exName = newName;
+  if (superset && exKey(superset.other.exName) === oldKey) superset.other.exName = newName;
+  if (superset?.lead === oldKey) superset.lead = exKey(newName);
 }
 export function onExerciseDeleted(key) {
-  if (exKey(exName) === key) { resetLogForm(); clearDraft(); }
+  if (superset && exKey(superset.other.exName) === key) superset = null;
+  if (exKey(exName) === key) { if (superset) { applySlot(superset.other); superset = null; } else { resetLogForm(); clearDraft(); } }
 }
 // After the weight unit changes: re-prefill an untouched exercise in the new unit.
 export function onUnitChanged() {
@@ -901,35 +1151,40 @@ export function onUnitChanged() {
 // Back to the Today screen (used by the phone's back button). An exercise in
 // progress stays open, and a running rest timer keeps going as the small pill.
 export function showToday() {
-  if (hold.on) stopHold(true);
+  if (hold.phase) stopHold(true);
   setMode('today');
   renderToday();
 }
 
-/* ---------- Weight ruler: drag sideways, or arrow keys ---------- */
-function initRuler() {
-  const ruler = $('ruler');
+/* ---------- Dials: drag sideways, or arrow keys ---------- */
+function initDial(d) {
+  const el = $(d.ruler);
   let drag = null;
-  ruler.addEventListener('pointerdown', e => {
-    drag = { x: e.clientX, start: wNum(sets[active]) || 0 };
-    ruler.setPointerCapture(e.pointerId);
+  el.addEventListener('pointerdown', e => {
+    if (hold.phase && d.field === 'reps') return;
+    drag = { x: e.clientX, start: (d.field === 'weight' ? wNum(sets[active]) : num(sets[active].reps)) || 0 };
+    el.setPointerCapture(e.pointerId);
   });
-  ruler.addEventListener('pointermove', e => {
+  el.addEventListener('pointermove', e => {
     if (!drag) return;
-    const step = unitStep(), min = kind === 'bodyweight' ? -Math.floor(bw()) : 0;
-    const v = Math.max(min, roundTo(drag.start - Math.round((e.clientX - drag.x) / TICK) * step, step));
-    if (String(v) === sets[active].weight) return;
-    sets[active].weight = String(v);
-    $('weightInput').value = sets[active].weight;
-    navigator.vibrate?.(4);
+    const step = d.step();
+    const v = Math.max(d.min(), roundTo(drag.start - Math.round((e.clientX - drag.x) / TICK) * step, step));
+    if (String(v) === sets[active][d.field]) return;
+    sets[active][d.field] = String(v);
+    $(d.input).value = sets[active][d.field];
+    if (d.field === 'reps') { hideOver(); drawDial(d, v); }
+    feel();
     afterEdit();
   });
   const end = () => { drag = null; };
-  ruler.addEventListener('pointerup', end);
-  ruler.addEventListener('pointercancel', end);
-  ruler.addEventListener('keydown', e => {
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('keydown', e => {
     const dir = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-    if (dir) { e.preventDefault(); nudge('weight', dir); }
+    if (!dir) return;
+    e.preventDefault();
+    if (d.field === 'weight') nudge('weight', dir);
+    else { sets[active].reps = String(Math.max(0, (num(sets[active].reps) || 0) + dir)); $('repsInput').value = sets[active].reps; drawDial(d, sets[active].reps); afterEdit(); }
   });
 }
 
@@ -945,7 +1200,23 @@ export function initLog() {
     e.preventDefault();
     try { date.showPicker(); } catch { date.focus(); }
   });
+  // Swipe the week strip for the previous / next week (same weekday, never past today).
+  const justSwiped = swipeSideways($('weekStrip'), dir => {
+    const d = new Date(date.value + 'T00:00:00'), today = localDateStr(new Date());
+    d.setDate(d.getDate() - 7 * dir);
+    let next = localDateStr(d);
+    if (next > today) next = today;
+    if (next === date.value) return;
+    date.value = next;
+    feel();
+    refreshLog();
+    const strip = $('weekStrip');
+    strip.classList.remove('slide-left', 'slide-right');
+    void strip.offsetWidth;
+    strip.classList.add(dir > 0 ? 'slide-right' : 'slide-left');
+  });
   $('weekStrip').addEventListener('click', e => {
+    if (justSwiped()) return;
     const b = e.target.closest('[data-date]');
     if (!b || b.disabled) return;
     date.value = b.dataset.date;
@@ -953,6 +1224,8 @@ export function initLog() {
   });
   $('todayList').addEventListener('click', e => {
     if (e.target.closest('#resumeExercise')) { resume(); return; }
+    const tip = e.target.closest('[data-suggest]');
+    if (tip) { choose(tip.dataset.suggest); return; }
     const row = e.target.closest('[data-edit]');
     if (row) openEntryEditor(row.dataset.edit);
   });
@@ -969,7 +1242,18 @@ export function initLog() {
   });
   document.querySelectorAll('[data-nudge]').forEach(b => b.addEventListener('click', () => nudge(b.dataset.nudge, Number(b.dataset.dir))));
   $('weightInput').addEventListener('input', e => { sets[active].weight = e.target.value; afterEdit(); });
-  $('repsInput').addEventListener('input', e => { sets[active].reps = e.target.value; afterEdit(); });
+  $('repsInput').addEventListener('input', e => { if (hold.phase) stopHold(false); hideOver(); sets[active].reps = e.target.value; drawDial(DIALS.reps, e.target.value); afterEdit(); });
+  $('overBtn').addEventListener('click', () => {
+    sets[active].reps = String(num(sets[active].reps) + over);
+    $('repsInput').value = sets[active].reps;
+    hideOver();
+    afterEdit();
+  });
+  $('ssSwap').addEventListener('click', () => { swapSlots(); feel(); renderLog(); saveDraft(); });
+  $('supersetRow').addEventListener('click', () => {
+    $('detailSheet').close();
+    if (superset) endSuperset(); else openPicker('partner');
+  });
   $('workingToggle').addEventListener('click', () => { sets[active].working = !sets[active].working; afterEdit(); });
   $('soreToggle').addEventListener('click', () => { sore = !sore; edited = true; renderEditor({ keepInputs: true }); saveDraft(); });
   $('deloadPrompt').addEventListener('click', e => {
@@ -977,8 +1261,10 @@ export function initLog() {
     if (action === 'start') applyDeload();
     if (action === 'skip') { deloadDismissed = exKey(exName); $('deloadPrompt').classList.add('hidden'); }
   });
-  initRuler();
-  $('noteBtn').addEventListener('click', () => {
+  initDial(DIALS.weight);
+  initDial(DIALS.reps);
+  $('noteRow').addEventListener('click', () => {
+    $('detailSheet').close();
     $('noteFor').textContent = exName;
     $('noteText').value = note;
     $('noteDialog').showModal();
@@ -998,7 +1284,7 @@ export function initLog() {
     openDayNotes(date, exName && exDate === date && note ? [{ name: `${exName} (in progress)`, note }] : []);
   });
   $('logSet').addEventListener('click', logSet);
-  $('holdBtn').addEventListener('click', () => (hold.on ? stopHold(true) : startHold()));
+  $('holdBtn').addEventListener('click', () => (hold.phase === 'ready' ? stopHold(false) : hold.phase ? stopHold(true) : startHold()));
   // Bodyweight question (bodyweight exercises, while none is saved)
   $('bwSave').addEventListener('click', () => {
     const v = Number($('bwInput').value);
@@ -1060,6 +1346,7 @@ export function initLog() {
     if (b) choose(b.dataset.pick);
   });
   $('pickerClose').addEventListener('click', () => $('pickerDialog').close());
+  $('pickerDialog').addEventListener('close', () => { pickerMode = 'add'; });
   // Pull the picker down to close it, but only from the top of the list, so
   // scrolling the list (and the search row at the bottom) still works.
   swipeDown($('pickerDialog'), () => $('pickerDialog').close(),

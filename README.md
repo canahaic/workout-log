@@ -7,9 +7,15 @@ A small, phone-friendly workout tracker. It stores workout entries in the browse
 - Three kinds of exercise, set per exercise in **Settings → Exercises**:
   - **Weight × reps**: the usual.
   - **Bodyweight** (pull-ups, dips, push-ups…): log added weight (0 = bodyweight, negative = assisted) and reps. Your bodyweight (asked once, optional, also in **Settings → Training**) is saved with each entry so strength estimates stay fair as it changes; leaving it blank still logs.
-  - **Timed hold** (planks, wall sits…): log seconds, with optional added weight; a stopwatch can time the hold for you.
+  - **Timed hold** (planks, wall sits…): log seconds, with optional added weight. **Start hold** gives a get-ready countdown (adjustable in **Settings → Training**), then counts down from your target, flashes at zero and keeps counting into overtime until you stop. Stopping past zero fills in the target, with a "+N s over" button to add the extra; stopping early fills in the time you held.
   - Unilateral exercises can be marked **one side at a time**, so sets read "per side".
-- **Finish** shows how many sets you've logged. If the set on screen has values you entered but haven't logged, it asks whether to log it first.
+- **Finish** names the exercise ("Finish Bench Press") and shows how many sets you've logged. If the set on screen has values you entered but haven't logged, it asks whether to log it first.
+- Both numbers have dials: drag the weight ruler or the reps/seconds ruler. Each step clicks with a short tick sound and a small vibration (both can be turned off in **Settings → Preferences**).
+- Supersets: **⋯ → Superset with…** picks a second exercise. Logging a set switches to the other one; rest starts after each round. The small ⇄ key by the title switches by hand, and Finish saves both.
+- Notes, supersets, changing and discarding the exercise are all in the **⋯** menu.
+- The screen stays on while the rest timer or a hold is running.
+- Swipe the week strip on Today for previous weeks. On today, a faint suggestion shows what to do next, based on what you've done today and which muscles are behind on their weekly goal; tap it to start that exercise.
+- Tap the summary on the Progress tab to sort muscles by most or least progress (remembered).
 - Built for one thumb: everything you touch often sits at the bottom of the screen: the four tabs (Train, Progress, History, Settings), back and minimize keys, and the exercise picker's filters, search and close button. Panels and the rest timer also close with a swipe down.
 - Seven themes in **Settings → Preferences**: Teal, Black (AMOLED), Light, Desktop '95, Aerobics, Pocket LCD and Chrome.
 - Progress is judged against your best estimated 1RM from the last few weeks (4 by default, **Settings → Training**), not just last time. Fresh sessions are compared with fresh ones, and an exercise done after other work for the same muscle that day with similar sessions. This drives the glowing + buttons, the hints and stall tracking.

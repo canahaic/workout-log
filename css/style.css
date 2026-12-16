@@ -332,7 +332,7 @@ body[data-active="train"]:not([data-mode="today"]) .tabbar { display: none; }
 .hold-btn .icon { color: var(--accent); }
 .hold-btn.running { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-variant-numeric: tabular-nums; }
 .hold-btn.running .icon { color: var(--accent-ink); }
-.toggles { display: grid; grid-template-columns: 1fr 1fr 48px 48px; gap: 10px; width: 100%; margin-top: 18px; }
+.toggles { display: grid; grid-template-columns: 1fr 1fr 48px; gap: 10px; width: 100%; margin-top: 18px; }
 .note-btn { width: 48px; height: 48px; color: var(--soft); }
 .note-btn.has-note { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .toggle { height: 48px; border: 1px solid var(--line2); border-radius: calc(14px * var(--round)); color: var(--soft); font-size: 14px; font-weight: 500; }
@@ -430,9 +430,11 @@ dialog.sheet.full.searching { margin: 0 auto auto; height: var(--vvh, 100dvh); t
 .goal-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; }
 .goal-head strong { font-weight: 500; }
 .goal-head span { color: var(--soft); font-family: var(--num); }
-.goal-head .done { color: var(--muted); }
-.goal-row.met progress::-webkit-progress-value { background: var(--line2); }
-.goal-row.met progress::-moz-progress-bar { background: var(--line2); }
+.goal-row.met progress::-webkit-progress-value { background: var(--accent); }
+.goal-row.met progress::-moz-progress-bar { background: var(--accent); }
+.goal-head .done { color: var(--accent-text); font-weight: 600; }
+.week-total { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; width: 100%; padding: 0; text-align: left; color: var(--muted); font-family: inherit; background: none; border: 0; cursor: pointer; }
+.week-total small { color: var(--accent-text); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .section-title { margin: 32px 0 12px; font: 700 22px var(--display); letter-spacing: -.02em; }
 .rec-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .rec-row:first-child { padding-top: 0; border-top: 0; }
@@ -575,3 +577,44 @@ body[data-active="train"]:not([data-mode="today"]) .toast { bottom: calc(104px +
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- v9 additions ---------- */
+/* Week strip: swipe for other weeks */
+.week { touch-action: pan-y; transition: transform .15s ease-out; }
+.week.slide-left { animation: weekIn .22s var(--ease) both; --from: 40px; }
+.week.slide-right { animation: weekIn .22s var(--ease) both; --from: -40px; }
+@keyframes weekIn { from { opacity: 0; transform: translateX(var(--from)); } to { opacity: 1; transform: none; } }
+
+/* Today's faint suggestion */
+.suggest-line { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; margin-top: 6px; padding: 12px 4px; border: 0; background: none; text-align: left; color: var(--muted); font: inherit; opacity: .75; cursor: pointer; }
+.suggest-line span { font-size: 15px; }
+.suggest-line b { font-weight: 600; color: var(--soft); }
+.suggest-line small { font-size: 12px; }
+.suggest-line:active { opacity: 1; }
+
+/* Reps / seconds dial sits under the reps row, a little shorter than the weight dial */
+.ruler.reps-ruler { height: 44px; margin-top: 8px; }
+.reps-ruler .ruler-mark { height: 28px; }
+
+/* Superset: the small swap key beside the title */
+.ss-swap { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; max-width: 46%; min-height: 36px; padding: 6px 12px; border: 1px solid var(--line2); border-radius: calc(18px * var(--round)); background: var(--surface2); color: var(--accent-text); font-size: 13px; font-weight: 600; }
+.ss-swap span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-swap .icon { flex: none; width: 16px; height: 16px; }
+
+/* Timed holds */
+.over-btn { width: 100%; margin: 10px 0 0; text-align: left; cursor: pointer; }
+body.holding #repsInput { color: var(--accent-text); }
+body.hold-zero .editor { animation: holdFlash .5s steps(2, jump-none) 6; }
+body.hold-zero #repsInput { color: var(--danger, #ff6b6b); }
+@keyframes holdFlash { 0% { background: transparent; } 100% { background: color-mix(in srgb, var(--accent) 35%, transparent); } }
+.editor { border-radius: calc(16px * var(--round)); }
+
+/* Finish label: "Finish Bench Press" over the set count */
+.finish-btn .finish-name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-actions .btn.finish-btn { min-width: 0; }
+.row-link.has-note .icon { color: var(--accent-text); }
+.dock-actions .btn.ghost.finish-btn { flex: 0 0 38%; padding-left: 10px; padding-right: 10px; }
+.finish-btn .finish-name { font-size: 14px; }
+.dock-actions .btn.ghost.finish-btn { flex: 0 0 34%; }
+#logSet, #restSkip { white-space: nowrap; min-width: 0; }
+#logSet span, #restSkip { overflow: hidden; text-overflow: ellipsis; }

@@ -13,16 +13,23 @@ import { onExerciseRenamed, onExerciseDeleted, onUnitChanged } from './log.js';
 import { toast, progressBar } from './ui.js';
 
 /* ---------- This week & goals ---------- */
+const SORT_NEXT = { default: 'most', most: 'least', least: 'default' };
+const SORT_LABEL = { default: '⇅ Muscle order', most: '↓ Most progress first', least: '↑ Least progress first' };
 function renderGoals() {
   const { counts, unassigned } = weeklyVolume();
   const active = MUSCLES.filter(([id]) => settings.goals[id] > 0);
   const total = active.reduce((n, [id]) => n + Math.min(counts[id], settings.goals[id]), 0);
   const goal = active.reduce((n, [id]) => n + settings.goals[id], 0);
   const met = active.filter(([id]) => counts[id] >= settings.goals[id]).length;
+  // Tap the summary to sort: muscle order → most progress → least progress.
+  const share = id => counts[id] / settings.goals[id];
+  const sorted = settings.goalSort === 'default' ? active
+    : [...active].sort((a, b) => (settings.goalSort === 'most' ? share(b[0]) - share(a[0]) : share(a[0]) - share(b[0])));
+  $('weekTotal').classList.toggle('hidden', !active.length);
   $('weekTotal').innerHTML = active.length
-    ? `<strong>${round1(total)}</strong> of ${goal} sets · ${met} of ${active.length} muscles on track` : '';
+    ? `<span><strong>${round1(total)}</strong> of ${goal} sets · ${met} of ${active.length} muscles on track</span><small>${SORT_LABEL[settings.goalSort]}</small>` : '';
   $('goalProgress').innerHTML = (!active.length ? '<div class="empty">Set weekly goals in Settings to track sets per muscle here.</div>'
-    : active.map(([id, label]) => {
+    : sorted.map(([id, label]) => {
       const done = counts[id], goal = settings.goals[id], met = done >= goal;
       return `<div class="goal-row${met ? ' met' : ''}">
         <div class="goal-head"><strong>${label}</strong><span class="${met ? 'done' : ''}">${round1(done)} / ${goal}${met ? ' ✓' : ''}</span></div>
@@ -276,6 +283,9 @@ export function initSettings() {
     ['stallThreshold', 'stallThreshold', el => Number(el.value)],
     ['soreThreshold', 'soreThreshold', el => Number(el.value)],
     ['restSeconds', 'restSeconds', el => Number(el.value)],
+    ['holdCountdown', 'holdCountdown', el => Number(el.value)],
+    ['haptics', 'haptics', el => el.checked],
+    ['clickSound', 'clickSound', el => el.checked],
     ['recentWeeks', 'recentWeeks', el => Number(el.value)],
     ['backupDays', 'backupDays', el => Number(el.value)],
   ];
@@ -294,6 +304,11 @@ export function initSettings() {
     settings.bodyweight = v > 0 ? round1(v) : '';
     settings.bodyweightUnit = unit();
     saveSettings();
+  });
+  $('weekTotal').addEventListener('click', () => {
+    settings.goalSort = SORT_NEXT[settings.goalSort];
+    saveSettings();
+    renderGoals();
   });
   initFolds();
 }

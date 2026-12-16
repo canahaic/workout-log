@@ -31,6 +31,7 @@
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5v1a3 3 0 0 0 3 3M16 6h3v1a3 3 0 0 1-3 3M12 13v4M8.5 20h7M10 17h4"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4"/></symbol>
+  <symbol id="i-link2" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
   <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 7h12l-3-3M17 17H5l3 3"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></symbol>
   <symbol id="i-note" viewBox="0 0 24 24"><path d="M14 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L13 14l-4 1 1-4z"/></symbol>
@@ -53,7 +54,7 @@
         <h1 id="dayTitle">Today</h1>
         <p id="daySub" class="sub"></p>
       </header>
-      <div class="week" id="weekStrip" aria-label="This week"></div>
+      <div class="week" id="weekStrip" aria-label="Week. Swipe for other weeks"></div>
       <div class="day-muscles" id="dayMuscles"></div>
       <div class="stats" id="dayStats"></div>
       <div id="backupBanner" class="backup-banner hidden" role="status">
@@ -74,6 +75,7 @@
     <div id="logScreen" class="hidden">
       <header class="log-head">
         <button class="log-title" id="logTitle" type="button" aria-label="Exercise details"><span id="exTitle"></span><small id="exMuscles"></small></button>
+        <button class="ss-swap hidden" id="ssSwap" type="button"><svg class="icon"><use href="#i-swap"/></svg><span id="ssName"></span></button>
       </header>
       <div id="bwPrompt" class="notice bw-prompt hidden">
         <strong>What's your bodyweight?</strong> It's used to estimate your strength on bodyweight exercises. Optional; you can change it later in Settings.
@@ -105,11 +107,15 @@
           <label class="reps-num"><input id="repsInput" class="num-input" type="number" min="0" inputmode="numeric" placeholder="0" aria-label="Reps"><span id="repsLabel">REPS</span></label>
           <button class="round lg" id="repsPlus" type="button" data-nudge="reps" data-dir="1" aria-label="One more rep"><svg class="icon"><use href="#i-plus"/></svg></button>
         </div>
+        <div class="ruler reps-ruler" id="repsRuler" role="slider" tabindex="0" aria-label="Reps, drag to change" aria-valuemin="0">
+          <div class="ruler-track" id="repsTrack"></div>
+          <div class="ruler-mark"></div>
+        </div>
         <button class="btn ghost hold-btn hidden" id="holdBtn" type="button"><svg class="icon"><use href="#i-timer"/></svg><span id="holdLabel">Start hold</span></button>
+        <button class="chip-hint over-btn hidden" id="overBtn" type="button"></button>
         <div class="toggles">
           <button class="toggle" id="workingToggle" type="button" aria-pressed="true">Working set</button>
           <button class="toggle" id="soreToggle" type="button" aria-pressed="false">Felt sore</button>
-          <button class="round note-btn" id="noteBtn" type="button" aria-label="Add a note"><svg class="icon"><use href="#i-note"/></svg></button>
           <button class="round note-btn" id="logMore" type="button" aria-label="Exercise details"><svg class="icon"><use href="#i-dots"/></svg></button>
         </div>
       </div>
@@ -146,7 +152,7 @@
       <h1>This week</h1>
       <p class="sub">Last 7 days · working sets per muscle</p>
     </header>
-    <p class="week-total" id="weekTotal"></p>
+    <button type="button" class="week-total" id="weekTotal" aria-label="Change sort order"></button>
     <div id="goalProgress"></div>
     <h2 class="section-title">Recovery</h2>
     <div class="card" id="recoveryList"></div>
@@ -191,6 +197,12 @@
         <select id="restSeconds" aria-label="Rest timer length">
           <option value="0">Off</option><option value="60">1:00</option><option value="90">1:30</option>
           <option value="120">2:00</option><option value="180">3:00</option><option value="240">4:00</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <span>Get-ready countdown before timed holds</span>
+        <select id="holdCountdown" aria-label="Countdown before a timed hold starts">
+          <option value="0">Off</option><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option><option value="15">15 s</option>
         </select>
       </div>
       <div class="settings-row">
@@ -249,6 +261,14 @@
         </select>
       </div>
       <div class="settings-row">
+        <span>Click sound on the dials</span>
+        <label class="switch"><input type="checkbox" id="clickSound" aria-label="Click sound on the dials"><span></span></label>
+      </div>
+      <div class="settings-row">
+        <span>Vibrate on the dials</span>
+        <label class="switch"><input type="checkbox" id="haptics" aria-label="Vibrate on the dials"><span></span></label>
+      </div>
+      <div class="settings-row">
         <span>Show 1RM estimate while logging</span>
         <label class="switch"><input type="checkbox" id="showEstimate" aria-label="Show 1RM estimate while logging"><span></span></label>
       </div>
@@ -300,12 +320,12 @@
   </div>
   <div class="dock-actions" id="logActions">
     <button class="btn ghost big dock-back" id="logHome" type="button" aria-label="Back to today"><svg class="icon"><use href="#i-back"/></svg></button>
-    <button class="btn ghost big finish-btn" id="finishExercise" type="button"><span>Finish</span><small id="finishCount"></small></button>
+    <button class="btn ghost big finish-btn" id="finishExercise" type="button"><span class="finish-name" id="finishName">Finish</span><small id="finishCount"></small></button>
     <button class="btn primary big" id="logSet" type="button"><svg class="icon"><use href="#i-check"/></svg><span id="logSetLabel">Log set 1</span></button>
   </div>
   <div class="dock-actions" id="restActions">
     <button class="btn ghost big dock-back" id="restMin" type="button" aria-label="Minimize rest timer"><svg class="icon"><use href="#i-chevron"/></svg></button>
-    <button class="btn ghost big" id="restFinish" type="button">Finish</button>
+    <button class="btn ghost big finish-btn" id="restFinish" type="button"><span class="finish-name">Finish</span><small></small></button>
     <button class="btn primary big" id="restSkip" type="button">Start set 2</button>
   </div>
   <nav class="tabbar" aria-label="Main navigation">
@@ -369,6 +389,8 @@
     <div id="groupCountdown" class="countdown hidden"></div>
     <div class="sheet-links">
       <a id="exrxLink" class="row-link" target="_blank" rel="noopener"><svg class="icon"><use href="#i-link"/></svg>How to do it (ExRx)</a>
+      <button id="noteRow" class="row-link" type="button"><svg class="icon"><use href="#i-note"/></svg><span id="noteRowLabel">Add a note</span></button>
+      <button id="supersetRow" class="row-link" type="button"><svg class="icon"><use href="#i-link2"/></svg><span id="supersetLabel">Superset with…</span></button>
       <button id="switchExercise" class="row-link" type="button"><svg class="icon"><use href="#i-swap"/></svg>Change exercise</button>
       <button id="discardExercise" class="row-link danger" type="button"><svg class="icon"><use href="#i-x"/></svg>Discard this exercise</button>
     </div>
