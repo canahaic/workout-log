@@ -116,12 +116,12 @@ export function tick({ haptics = true, sound = true } = {}) {
   const t = a.currentTime;
   const src = a.createBufferSource(); src.buffer = noise;
   const band = a.createBiquadFilter(); band.type = 'bandpass'; band.frequency.value = 3200; band.Q.value = 1.3;
-  const g1 = a.createGain(); g1.gain.setValueAtTime(0.32, t); g1.gain.exponentialRampToValueAtTime(0.001, t + 0.025);
+  const g1 = a.createGain(); g1.gain.setValueAtTime(0.16, t); g1.gain.exponentialRampToValueAtTime(0.001, t + 0.025);
   src.connect(band).connect(g1).connect(a.destination);
   src.start(t); src.stop(t + 0.03);
   const osc = a.createOscillator(); osc.type = 'sine';
   osc.frequency.setValueAtTime(1500, t); osc.frequency.exponentialRampToValueAtTime(650, t + 0.02);
-  const g2 = a.createGain(); g2.gain.setValueAtTime(0.18, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+  const g2 = a.createGain(); g2.gain.setValueAtTime(0.09, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
   osc.connect(g2).connect(a.destination);
   osc.start(t); osc.stop(t + 0.035);
 }
