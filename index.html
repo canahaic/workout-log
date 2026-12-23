@@ -47,14 +47,30 @@
   <section data-view="train">
     <!-- Today -->
     <div id="todayScreen">
-      <header class="page-head">
-        <div class="head-row">
-          <label class="date-line" id="dateLine"><span id="dateText"></span><input id="workoutDate" type="date" aria-label="Workout date"></label>
+      <!-- Calendar on top; everything below it is about the day picked there -->
+      <div class="cal-head">
+        <label class="date-line" id="dateLine"><span id="dateText"></span><svg class="icon"><use href="#i-chevron"/></svg><input id="workoutDate" type="date" aria-label="Pick a date"></label>
+        <button type="button" class="today-btn hidden" id="todayBtn">Today</button>
+        <div class="week-nav">
+          <button type="button" id="weekPrev" aria-label="Previous week"><svg class="icon"><use href="#i-back"/></svg></button>
+          <button type="button" id="weekNext" aria-label="Next week"><svg class="icon"><use href="#i-back"/></svg></button>
         </div>
+      </div>
+      <div class="week" id="weekStrip" role="group" aria-label="Days. Swipe for other weeks"></div>
+      <div id="dayBody">
+      <header class="page-head">
+        <p id="dayWhen" class="day-when"></p>
         <h1 id="dayTitle">Today</h1>
         <p id="daySub" class="sub"></p>
+        <p id="dayTime" class="sub day-time hidden"></p>
       </header>
-      <div class="week" id="weekStrip" aria-label="Week. Swipe for other weeks"></div>
+      <section id="planBox" class="plan hidden" aria-labelledby="planTitle">
+        <div class="list-head">
+          <h3 id="planTitle">Up next</h3>
+          <label class="plan-type" id="planType"><span id="planTypeText"></span><svg class="icon"><use href="#i-chevron"/></svg><select id="planTypeSelect" aria-label="Kind of day"></select></label>
+        </div>
+        <div id="planList" class="plan-list"></div>
+      </section>
       <div class="day-muscles" id="dayMuscles"></div>
       <div class="stats" id="dayStats"></div>
       <div id="backupBanner" class="backup-banner hidden" role="status">
@@ -64,11 +80,12 @@
           <button type="button" class="btn primary" id="backupNow">Back up now</button>
         </div>
       </div>
-      <div class="list-head">
+      <div class="list-head" id="listHead">
         <h3>Exercises</h3>
         <button type="button" class="note-link hidden" id="dayNotesBtn"><svg class="icon"><use href="#i-note"/></svg><span></span></button>
       </div>
       <div id="todayList" class="ex-list"></div>
+      </div>
     </div>
 
     <!-- Logging an exercise -->
@@ -88,11 +105,12 @@
       <div id="setList" class="set-list"></div>
       <p id="liveEstimate" class="estimate"><svg class="icon"><use href="#i-trophy"/></svg><span id="estLabel">Est. 1RM</span> <strong id="liveEstimateValue">—</strong><span id="liveEstimateStatus"></span></p>
       <div id="overloadChip" class="chip-hint hidden" aria-live="polite"></div>
+      <button type="button" class="btn ghost block ease-btn hidden" data-ease></button>
       <div id="deloadPrompt" class="notice hidden" aria-live="polite"></div>
       <div id="progressTip" class="tip hidden" aria-live="polite"></div>
 
       <div class="editor">
-        <div class="eyebrow" id="editorLabel">SET 1 · WEIGHT</div>
+        <div class="editor-head"><div class="eyebrow" id="editorLabel">SET 1 · WEIGHT</div><button type="button" class="set-del" id="removeSet">Remove</button></div>
         <div class="weight-row">
           <button class="round" type="button" data-nudge="weight" data-dir="-1" aria-label="Less weight"><svg class="icon"><use href="#i-minus"/></svg></button>
           <label class="big-num"><input id="weightInput" class="num-input" type="number" min="0" inputmode="decimal" placeholder="0" aria-label="Weight"><span id="unitLabel">lb</span></label>
@@ -142,6 +160,7 @@
         <div class="eyebrow">NEXT UP</div>
         <div class="next-row"><span id="restNextSet">Set 2</span><strong id="restNextValue"></strong></div>
         <p id="restNextHint"></p>
+        <button type="button" class="btn ghost block ease-btn hidden" data-ease></button>
       </div>
     </div>
   </section>
@@ -150,7 +169,7 @@
   <section data-view="progress" class="hidden">
     <header class="page-head">
       <h1>This week</h1>
-      <p class="sub">Last 7 days · working sets per muscle</p>
+      <p class="sub">Last 7 days · working sets per muscle. The average shows your usual week.</p>
     </header>
     <button type="button" class="week-total" id="weekTotal" aria-label="Change sort order"></button>
     <div id="goalProgress"></div>
@@ -192,6 +211,15 @@
     </details>
     <details class="card fold" data-fold="training">
       <summary><h2>Training</h2></summary>
+      <div class="settings-row split-row">
+        <span>Training split</span>
+        <select id="split" class="split-select" aria-label="Training split"></select>
+      </div>
+      <div class="settings-row" id="splitFocusRow">
+        <span>Alternate focus days <span class="label-hint">(such as quads, then hamstrings)</span></span>
+        <label class="switch"><input type="checkbox" id="splitFocus" aria-label="Alternate focus days"><span></span></label>
+      </div>
+      <p class="note" id="splitNote"></p>
       <div class="settings-row">
         <span>Rest timer</span>
         <select id="restSeconds" aria-label="Rest timer length">
@@ -224,13 +252,14 @@
         </select>
       </div>
       <div class="settings-row">
-        <span>Suggest a deload after soreness in</span>
+        <span>Count soreness toward a deload after</span>
         <select id="soreThreshold" aria-label="Sore sessions in a row before suggesting a deload">
           <option value="2">2 sessions</option><option value="3">3 sessions</option><option value="4">4 sessions</option>
         </select>
       </div>
-      <p class="note">The glowing + buttons and stall tracking compare each exercise with its best estimated 1RM in that window. Fresh sessions are compared with fresh ones; an exercise done after other work for the same muscle that day is compared with other "after other work" sessions. Your all-time best still drives the charts and the big record celebration.</p>
-      <p class="note">Tracked per muscle across all its exercises; one session = one training day. A deload is also suggested when a muscle is sore in 3 of its last 4 sessions. Progression isn't suggested while a muscle is sore or its performance just dipped.</p>
+      <p class="note">Each exercise is compared with sessions done at a similar point in a workout. Heavy bench at the start and a tired set of bench at the end are followed separately, each with its own weights, reps and best. The glowing + buttons and stall tracking use the best estimated 1RM in that window; your all-time best drives the charts and the big record celebration.</p>
+      <p class="note">The next workout adds one rep at a time, then weight once your sets are at the top of their rep range (all of them, or most when you do 4 or more). Set your own rep ranges and weight steps in Exercises below. After one off day it repeats the session before.</p>
+      <p class="note">A deload is suggested when a muscle gets weaker two sessions in a row, or stays sore without improving: half the sets, about 10% lighter, same reps. A weaker session after much shorter rests isn't held against you.</p>
     </details>
     <details class="card fold" data-fold="exercises">
       <summary><h2>Exercises</h2></summary>
@@ -280,14 +309,6 @@
         <span>Show new PRs on Today</span>
         <label class="switch"><input type="checkbox" id="showPRs" aria-label="Show new PRs on Today"><span></span></label>
       </div>
-      <div class="settings-row">
-        <span>1RM formula</span>
-        <select id="oneRmFormula" aria-label="One rep max formula">
-          <option value="epley">Epley</option>
-          <option value="brzycki">Brzycki</option>
-          <option value="lander">Lander</option>
-        </select>
-      </div>
     </details>
     <details class="card fold" data-fold="backup">
       <summary><h2>Backup &amp; data</h2></summary>
@@ -304,9 +325,9 @@
         <button class="btn ghost" id="exportBtn" type="button">Download file</button>
       </div>
       <label class="btn ghost block import-btn" for="importFile">Import backup</label>
-      <p class="note">Import merges with the data on this device and skips duplicates.</p>
-      <h3 class="snap-title">Daily snapshots on this phone</h3>
-      <p class="meta">A copy of your workouts is kept automatically each day for the last 14 days, to undo mistakes. It won't help if the phone is lost, which is what backups are for.</p>
+      <p class="note">Import merges with the data on this device and skips duplicates. A snapshot is saved first.</p>
+      <h3 class="snap-title">Snapshots on this phone</h3>
+      <p class="meta">A copy of your workouts is kept automatically each day for the last 14 days, and before you import, restore or delete everything, to undo mistakes. It won't help if the phone is lost, which is what backups are for.</p>
       <div id="snapshotList"></div>
       <input id="importFile" class="hidden" type="file" accept=".json,application/json">
       <button class="btn danger block" id="deleteAll" type="button">Delete all workout data</button>
@@ -427,6 +448,12 @@
   </div>
   <p class="note seg-note" id="dialogTypeNote"></p>
   <label class="check-row side-row"><input type="checkbox" id="dialogSide">One side at a time (sets logged per side)</label>
+  <div id="dialogRanges">
+    <div class="range-row"><span>Rep range</span><input id="dialogRepsLo" type="number" min="1" step="1" inputmode="numeric" placeholder="auto" aria-label="Rep range, lowest"><span>to</span><input id="dialogRepsHi" type="number" min="1" step="1" inputmode="numeric" placeholder="auto" aria-label="Rep range, highest"></div>
+    <div class="range-row"><span>Later in a workout</span><input id="dialogLaterLo" type="number" min="1" step="1" inputmode="numeric" placeholder="auto" aria-label="Rep range later in a workout, lowest"><span>to</span><input id="dialogLaterHi" type="number" min="1" step="1" inputmode="numeric" placeholder="auto" aria-label="Rep range later in a workout, highest"></div>
+    <p class="note">Once your sets reach the top of the range, the next workout goes up in weight. Left empty, ranges follow the reps you usually do.</p>
+  </div>
+  <div class="range-row step-row"><span>Weight step</span><span class="bw-field small"><input id="dialogStep" type="number" min="0.25" step="any" inputmode="decimal" aria-label="Weight step"><span id="dialogStepUnit">lb</span></span></div>
   <div class="field">
     <label for="dialogUrl">ExRx link <span class="label-hint">(optional)</span></label>
     <input id="dialogUrl" type="url" inputmode="url" placeholder="https://exrx.net/WeightExercises/..." autocomplete="off">

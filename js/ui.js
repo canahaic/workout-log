@@ -2,7 +2,7 @@
 import { $ } from './util.js';
 
 // Which screen is showing (set by app.js).
-export const nav = { view: 'log' };
+export const nav = { view: 'train' };
 
 let toastTimer;
 export function toast(message, party = false) {
@@ -39,6 +39,9 @@ export function celebrate(message, { size = 'normal' } = {}) {
   setTimeout(() => box.remove(), size === 'big' ? 4200 : 3200);
 }
 
+// Number inputs size to their value so the unit sits right after it.
+export const fitInput = input => input.style.setProperty('--chars', Math.max(1, input.value.length || 1));
+
 export const progressBar = (done, goal, label) =>
   `<progress max="${goal}" value="${Math.min(done, goal)}" aria-label="${label} working sets"></progress>`;
 
@@ -71,6 +74,8 @@ export function swipeDown(el, dismiss, canStart = () => true) {
     el.style.transition = 'none';
     el.style.transform = `translateY(${Math.max(0, dy)}px)`;
   }, { passive: false });
+  // The phone took over the touch (a call, a system gesture): snap back.
+  el.addEventListener('touchcancel', () => { y0 = null; pulling = false; reset(); });
   el.addEventListener('touchend', () => {
     if (y0 === null) return;
     y0 = null;
@@ -136,39 +141,22 @@ export function beep(high = false) {
 }
 
 /* ---------- Keep the screen on while a timer runs ---------- */
-let lock = null, wantAwake = false;
-export async function keepAwake(on) {
-  wantAwake = on;
-  if (on && !lock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
-    try {
-      lock = await navigator.wakeLock.request('screen');
-      lock.addEventListener('release', () => { lock = null; });
-      if (!wantAwake) { lock.release(); lock = null; }
-    } catch { /* not allowed (battery saver etc.): the timer still works */ }
-  } else if (!on && lock) {
-    lock.release(); lock = null;
-  }
+// Each timer asks for itself; the screen may sleep once none needs it.
+let lock = null;
+const awakeFor = new Set();
+export function keepAwake(who, on) {
+  if (on) awakeFor.add(who); else awakeFor.delete(who);
+  syncLock();
+}
+async function syncLock() {
+  if (!awakeFor.size) { lock?.release(); lock = null; return; }
+  if (lock || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  try {
+    const got = await navigator.wakeLock.request('screen');
+    if (lock || !awakeFor.size) { got.release(); return; }
+    lock = got;
+    got.addEventListener('release', () => { if (lock === got) lock = null; });
+  } catch { /* not allowed (battery saver etc.): the timer still works */ }
 }
 // The browser drops the lock when the app is hidden; take it again on return.
-document.addEventListener('visibilitychange', () => { if (wantAwake && document.visibilityState === 'visible') keepAwake(true); });
-
-/* ---------- Horizontal swipe (the week strip) ---------- */
-// Calls onSwipe(-1) for a swipe left (forward) and onSwipe(1) for right (back).
-// Returns a function that tells a click handler to ignore the click a swipe ends with.
-export function swipeSideways(el, onSwipe) {
-  let x0 = null, y0 = 0, swiped = 0;
-  el.addEventListener('touchstart', e => { if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } }, { passive: true });
-  el.addEventListener('touchmove', e => {
-    if (x0 === null) return;
-    const dx = e.touches[0].clientX - x0;
-    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(e.touches[0].clientY - y0)) el.style.transform = `translateX(${dx / 3}px)`;
-  }, { passive: true });
-  el.addEventListener('touchend', e => {
-    if (x0 === null) return;
-    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
-    x0 = null;
-    el.style.transform = '';
-    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) { swiped = Date.now(); onSwipe(dx > 0 ? 1 : -1); }
-  });
-  return () => Date.now() - swiped < 400;
-}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncLock(); });

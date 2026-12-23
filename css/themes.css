@@ -83,7 +83,7 @@
 
 /* Lists: the selected set is a navy highlight bar */
 [data-theme="desktop"] .set-row.active { background: #000080; box-shadow: none; border-color: #000080; }
-[data-theme="desktop"] .set-row.active :is(.set-n, .set-v, .now, .set-del, .icon) { color: #fff; }
+[data-theme="desktop"] .set-row.active :is(.set-n, .set-v, .set-r, .icon) { color: #fff; }
 [data-theme="desktop"] .ex-card.live { outline: 1px dotted #000; outline-offset: -6px; }
 [data-theme="desktop"] .ex-card.live small, [data-theme="desktop"] .resume { color: #000080; }
 
@@ -125,9 +125,10 @@
 [data-theme="desktop"] .tabbar { gap: 4px; padding: 4px; border-top: 2px solid #fff; background: #c0c0c0; margin: 0 calc(-1 * var(--gutter)); }
 [data-theme="desktop"] .tab { flex-direction: row; justify-content: center; gap: 4px; height: 40px; font-size: 12px; }
 [data-theme="desktop"] .tab .icon { width: 16px; height: 16px; }
-[data-theme="desktop"] .day-dot i { background: #808080; }
-[data-theme="desktop"] .day-dot.trained i { background: #000; }
-[data-theme="desktop"] .day-dot.selected i { background: #000080; box-shadow: none; }
+[data-theme="desktop"] .day-dot.trained i { background: #000080; }
+[data-theme="desktop"] .day-dot.selected { background: #000080; }
+[data-theme="desktop"] .day-dot.selected :is(span, b) { color: #fff; }
+[data-theme="desktop"] .day-dot.selected.trained i { background: #fff; }
 [data-theme="desktop"] .switch span { background: #fff; border: 2px solid; border-color: #808080 #fff #fff #808080; }
 [data-theme="desktop"] .switch span::after { background: #c0c0c0; border: 2px solid; border-color: #fff #000 #000 #fff; top: 2px; left: 2px; }
 [data-theme="desktop"] .switch input:checked + span { background: #000080; }
@@ -241,7 +242,8 @@
 [data-theme="aerobics"] .ring-fg { stroke: #ff3d8b; }
 [data-theme="aerobics"] .ring-bg { stroke: #00c2c7; opacity: .35; }
 [data-theme="aerobics"] .day-dot.selected { background: #fff; border: 3px solid #2b1a6b; }
-[data-theme="aerobics"] .day-dot.selected i { background: #ff3d8b; box-shadow: none; }
+[data-theme="aerobics"] .day-dot.selected :is(span, b) { color: #2b1a6b; }
+[data-theme="aerobics"] .day-dot.selected.trained i { background: #ff3d8b; }
 [data-theme="aerobics"] .dock { background: linear-gradient(to top, #fff4d6 80%, transparent); }
 [data-theme="aerobics"] .tabbar { background: #fff4d6; border-top: 3px solid #2b1a6b; }
 [data-theme="aerobics"] .tab.active { color: #ff3d8b; font-weight: 800; }
@@ -300,7 +302,7 @@
 [data-theme="lcd"] :is(.btn.primary, .toggle[aria-pressed="true"], .chip.on, .chip-row .chip.on, .muscle-chip.is-primary, .set-row.active, .tab.active, .note-btn.has-note) {
   background: #0f380f; color: #9bbc0f;
 }
-[data-theme="lcd"] .set-row.active :is(.set-n, .set-v, .now, .set-del, .icon) { color: #9bbc0f; }
+[data-theme="lcd"] .set-row.active :is(.set-n, .set-v, .set-r, .icon) { color: #9bbc0f; }
 [data-theme="lcd"] .muscle-chip.is-secondary { background: #8bac0f; border-style: dashed; box-shadow: inset 0 -5px 0 #0f380f, 3px 3px 0 rgba(15, 56, 15, .25); font-weight: 700; }
 [data-theme="lcd"] .sheet-bottom .chips, [data-theme="lcd"] .chips { padding-top: 2px; padding-bottom: 6px; }
 [data-theme="lcd"] .seg { border: 2px solid #0f380f; background: #9bbc0f; }
@@ -333,9 +335,9 @@
 [data-theme="lcd"] .ring-fg { stroke: #0f380f; stroke-linecap: butt; stroke-dasharray: 18 4; transition: none; }
 [data-theme="lcd"] .ring-bg { stroke: #8bac0f; }
 [data-theme="lcd"] .day-dot.selected { background: #0f380f; color: #9bbc0f; }
-[data-theme="lcd"] .day-dot.selected i { background: #9bbc0f; box-shadow: none; }
+[data-theme="lcd"] .day-dot.selected :is(span, b) { color: #9bbc0f; }
+[data-theme="lcd"] .day-dot.selected.trained i { background: #9bbc0f; }
 [data-theme="lcd"] .day-dot.trained i { background: #0f380f; }
-[data-theme="lcd"] .day-dot i { background: #8bac0f; border: 1px solid #306230; }
 [data-theme="lcd"] .dock { background: linear-gradient(to top, #9bbc0f 80%, transparent); }
 [data-theme="lcd"] .tabbar { background: #9bbc0f; border-top: 2px solid #0f380f; }
 [data-theme="lcd"] .tab { font-family: Silkscreen, monospace; font-weight: 400; }
@@ -448,5 +450,12 @@
 [data-theme="chrome"] .set-row.active { box-shadow: var(--metal-edge), inset 0 0 0 1px #7dff6a; }
 [data-theme="chrome"] .ex-card.live { box-shadow: var(--metal-edge), inset 0 0 0 1px #7dff6a; }
 [data-theme="chrome"] .day-dot.selected { background: var(--metal); box-shadow: var(--metal-edge); }
-[data-theme="chrome"] .day-dot.selected i { box-shadow: 0 0 8px #7dff6a; }
+[data-theme="chrome"] .day-dot.selected :is(span, b) { color: #c8ffbf; }
+[data-theme="chrome"] .day-dot.selected.trained i { background: #7dff6a; box-shadow: 0 0 8px #7dff6a; }
 [data-theme="chrome"] .switch input:checked + span { background: #2a6a2a; border-color: #7dff6a; }
+
+/* VT323 is much narrower than the default width per digit: size the big numbers
+   by the font itself so the row fits the screen. */
+:is([data-theme="lcd"], [data-theme="chrome"]) .num-input { width: calc(var(--chars, 1) * 1ch + .12em); }
+[data-theme="chrome"] .finish-btn .finish-name { font-size: 11px; letter-spacing: 0; }
+[data-theme="chrome"] .finish-btn small { font-size: 11px; letter-spacing: 0; }

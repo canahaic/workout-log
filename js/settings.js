@@ -1,22 +1,25 @@
 // The Settings screen: weekly goals, progress & recovery, the exercise list
 // and editor dialog, preferences, and remembering which sections are open.
-import { MUSCLES, MUSCLE_IDS, THEMES } from './config.js';
-import { $, exKey, escapeHtml, round1, plural, entries, convertWeight } from './util.js';
-import { settings, saveSettings, saveWorkouts, uiState, saveUiState, unit } from './store.js';
-import { LIBRARY_NAMES, libraryDefault, isLibraryEntry, cleanUrl, sameMuscles } from './library.js';
+import { MUSCLES, MUSCLE_IDS, PLANS, THEMES } from './config.js';
+import { $, exKey, escapeHtml, round1, plural, entries, convertWeight, localDateStr } from './util.js';
+import { workouts, settings, saveSettings, saveAll, uiState, saveUiState, unit } from './store.js';
+import { LIBRARY_NAMES, libraryDefault, isLibraryEntry, cleanUrl, cleanTraining, sameMuscles } from './library.js';
 import {
   profileFor, hasMuscles, muscleSummary, matchesSearch, exrxLink, isHidden,
-  exerciseIndex, findExercise, loggedCount, storeProfile, renameExercise, deleteExercise,
+  exerciseIndex, findExercise, loggedCount, storeProfile, renameExercise, deleteExercise, convertEntries,
 } from './exercises.js';
-import { weeklyVolume, analyzeMuscles, recoveryStatus } from './analysis.js';
-import { onExerciseRenamed, onExerciseDeleted, onUnitChanged } from './log.js';
+import { weeklyVolume, averageVolume, entryKind } from './analysis.js';
+import { analyzeMuscles, recoveryStatus, deloadedMuscles } from './recovery.js';
+import { stepOf } from './plan.js';
+import { plannedType, typeName } from './split.js';
+import { onExerciseRenamed, onExerciseDeleted } from './log.js';
 import { toast, progressBar } from './ui.js';
 
 /* ---------- This week & goals ---------- */
 const SORT_NEXT = { default: 'most', most: 'least', least: 'default' };
 const SORT_LABEL = { default: '⇅ Muscle order', most: '↓ Most progress first', least: '↑ Least progress first' };
 function renderGoals() {
-  const { counts, unassigned } = weeklyVolume();
+  const { counts, unassigned } = weeklyVolume(), average = averageVolume(), deloaded = deloadedMuscles();
   const active = MUSCLES.filter(([id]) => settings.goals[id] > 0);
   const total = active.reduce((n, [id]) => n + Math.min(counts[id], settings.goals[id]), 0);
   const goal = active.reduce((n, [id]) => n + settings.goals[id], 0);
@@ -27,13 +30,14 @@ function renderGoals() {
     : [...active].sort((a, b) => (settings.goalSort === 'most' ? share(b[0]) - share(a[0]) : share(a[0]) - share(b[0])));
   $('weekTotal').classList.toggle('hidden', !active.length);
   $('weekTotal').innerHTML = active.length
-    ? `<span><strong>${round1(total)}</strong> of ${goal} sets · ${met} of ${active.length} muscles on track</span><small>${SORT_LABEL[settings.goalSort]}</small>` : '';
+    ? `<span><strong>${round1(total)}</strong> of ${goal} sets</span><small>${SORT_LABEL[settings.goalSort]}</small><span class="wt-met">${met} of ${active.length} muscles on track</span>` : '';
   $('goalProgress').innerHTML = (!active.length ? '<div class="empty">Set weekly goals in Settings to track sets per muscle here.</div>'
     : sorted.map(([id, label]) => {
       const done = counts[id], goal = settings.goals[id], met = done >= goal;
       return `<div class="goal-row${met ? ' met' : ''}">
         <div class="goal-head"><strong>${label}</strong><span class="${met ? 'done' : ''}">${round1(done)} / ${goal}${met ? ' ✓' : ''}</span></div>
         ${progressBar(done, goal, label)}
+        ${average || deloaded.has(id) ? `<small class="goal-avg">${[average && `4-week average ${round1(average[id])}`, deloaded.has(id) && !met && 'deload this week, so fewer sets is fine'].filter(Boolean).join(' · ')}</small>` : ''}
       </div>`;
     }).join('')) +
     (unassigned ? `<p class="note">${plural(unassigned, 'working set')} from exercises without muscles set ${unassigned === 1 ? "isn't" : "aren't"} counted.</p>` : '');
@@ -95,6 +99,7 @@ function onExerciseListClick(e) {
 
 /* ---------- Exercise editor dialog: name, muscles, ExRx link ---------- */
 const TYPE_LABEL = { bodyweight: 'bodyweight', time: 'timed hold' };
+const KIND_NAME = { weight: 'weight × reps', bodyweight: 'bodyweight', time: 'timed hold' };
 const TYPE_NOTE = {
   weight: 'Log weight and reps.',
   bodyweight: 'Log reps; weight is extra load (a belt or vest), 0 for none, negative for an assisted machine.',
@@ -111,6 +116,7 @@ export function openEditor(name, { isNew = false } = {}) {
     original: { primary: [...p.primary], secondary: [...p.secondary], type: p.type || 'weight', side: !!p.side },
   });
   $('dialogSide').checked = editor.side;
+  fillTraining(p);
   renderType();
   const libUrl = !isNew && libraryDefault(editor.key)?.url;
   $('dialogTitle').textContent = isNew ? 'New exercise' : 'Edit exercise';
@@ -141,10 +147,33 @@ function updateRenameNote() {
   note.classList.toggle('hidden', !text);
 }
 
+// Rep ranges and weight step (empty = worked out by the app).
+const RANGE_INPUTS = { reps: ['dialogRepsLo', 'dialogRepsHi'], repsLater: ['dialogLaterLo', 'dialogLaterHi'] };
+function fillTraining(p) {
+  Object.entries(RANGE_INPUTS).forEach(([k, ids]) => ids.forEach((id, i) => { $(id).value = p[k]?.[i] ?? ''; }));
+  $('dialogStep').value = p.step && p.stepUnit === unit() ? p.step : '';
+  $('dialogStep').placeholder = String(stepOf(editor.key));
+  $('dialogStepUnit').textContent = unit() === 'lbs' ? 'lb' : 'kg';
+}
+// null when a range is half filled in or the wrong way round.
+function readTraining() {
+  const out = {}, before = profileFor(editor.key);
+  for (const [k, ids] of Object.entries(RANGE_INPUTS)) {
+    const [lo, hi] = ids.map(id => $(id).value.trim());
+    if (!lo && !hi) continue;
+    out[k] = [lo, hi];
+    if (!cleanTraining(out)[k]) return null;
+  }
+  if (Number($('dialogStep').value) > 0) Object.assign(out, { step: $('dialogStep').value, stepUnit: unit() });
+  else if (!editor.isNew && before?.step && before.stepUnit !== unit()) Object.assign(out, { step: before.step, stepUnit: before.stepUnit });
+  return cleanTraining(out);
+}
+
 // "Measured by": weight × reps, bodyweight, or a timed hold.
 function renderType() {
   document.querySelectorAll('#dialogType [data-type]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.type === editor.type)));
   $('dialogTypeNote').textContent = TYPE_NOTE[editor.type];
+  $('dialogRanges').classList.toggle('hidden', editor.type === 'time');
 }
 
 function renderMuscleChips() {
@@ -175,6 +204,8 @@ function saveEditor() {
   const name = $('dialogName').value.trim(), key = exKey(name), url = $('dialogUrl').value.trim();
   if (!key) return alert('Give the exercise a name.');
   if (url && !cleanUrl(url)) return alert('The ExRx link should start with http:// or https://');
+  let training = readTraining();
+  if (!training) return alert('Fill in both ends of the rep range, lowest first, or leave both empty.');
   let primary = editor.primary, secondary = editor.secondary, link = url, type = editor.type, side = $('dialogSide').checked;
   if (!editor.isNew && name !== editor.name) {
     const other = mergeTarget(name);
@@ -185,15 +216,18 @@ function saveEditor() {
       const target = profileFor(name);
       ({ primary = [], secondary = [] } = target || {});
       link ||= settings.exercises[key]?.url;
+      if (!Object.keys(training).length) training = cleanTraining(target);
       if (type === editor.original.type && side === editor.original.side && target) ({ type = 'weight', side = false } = target);
     }
     renameExercise(editor.key, name);
-    onExerciseRenamed(editor.key, name);
   }
-  storeProfile(name, primary, secondary, link, type, side);
+  storeProfile(name, primary, secondary, link, type, side, training);
+  // Changed how it's measured: old entries can come along or stay as they are.
+  const old = type === editor.original.type ? 0 : workouts.filter(w => exKey(w.exercise) === key && entryKind(w) !== type).length;
+  if (!editor.isNew && old && confirm(`${plural(old, 'logged entry').replace(/entrys$/, 'entries')} of ${name} ${old === 1 ? 'was' : 'were'} saved as “${KIND_NAME[editor.original.type]}”. Change ${old === 1 ? 'it' : 'them'} to “${KIND_NAME[type]}” too?\n\nThe numbers stay the same. If you choose Cancel, old entries are kept as they are but not compared with new ones.`)) convertEntries(key, type);
+  if (!saveAll()) return;
+  if (!editor.isNew && name !== editor.name) onExerciseRenamed(editor.key, name);
   $('exerciseDialog').close();
-  saveSettings({ quiet: true });
-  saveWorkouts();
   toast(editor.isNew ? `${name} added` : 'Exercise saved');
 }
 
@@ -209,10 +243,9 @@ function deleteFromEditor() {
     (hide ? ' It will be hidden from the library (you can restore it).' : '');
   if (!confirm(msg)) return;
   deleteExercise(editor.key, hide);
+  if (!saveAll()) return;
   onExerciseDeleted(editor.key);
   $('exerciseDialog').close();
-  saveSettings({ quiet: true });
-  saveWorkouts();
   toast(`${editor.name} deleted`);
 }
 
@@ -240,15 +273,53 @@ function renderBodyweight() {
   $('bodyweightUnit').textContent = unit() === 'lbs' ? 'lb' : 'kg';
 }
 
-export function renderSettings() {
-  renderBodyweight();
+// The top of the Progress tab: weekly goals and recovery.
+export function renderProgress() {
   renderGoals();
   renderRecovery();
+}
+export function renderSettings() {
+  renderBodyweight();
+  syncControls();
   renderExerciseList();
+}
+
+// Preference controls: [element id, setting, how to read the control]
+const PREFS = [
+  ['themeSetting', 'theme', el => el.value],
+  ['unitSetting', 'unit', el => el.value],
+  ['showEstimate', 'showEstimate', el => el.checked],
+  ['showVolume', 'showVolume', el => el.checked],
+  ['showPRs', 'showPRs', el => el.checked],
+  ['split', 'split', el => el.value],
+  ['splitFocus', 'splitFocus', el => el.checked],
+  ['stallThreshold', 'stallThreshold', el => Number(el.value)],
+  ['soreThreshold', 'soreThreshold', el => Number(el.value)],
+  ['restSeconds', 'restSeconds', el => Number(el.value)],
+  ['holdCountdown', 'holdCountdown', el => Number(el.value)],
+  ['haptics', 'haptics', el => el.checked],
+  ['clickSound', 'clickSound', el => el.checked],
+  ['recentWeeks', 'recentWeeks', el => Number(el.value)],
+  ['backupDays', 'backupDays', el => Number(el.value)],
+];
+// What the chosen split means, and what it makes of your log.
+function renderSplit() {
+  const days = Object.values(PLANS[settings.split]?.days || {}), next = plannedType(localDateStr(new Date()));
+  $('splitFocusRow').classList.toggle('hidden', !days.some(d => d.focuses));
+  $('splitNote').textContent = !days.length ? 'Suggestions go by what you usually do and which muscles are short of their weekly goal, on any day.'
+    : `${days.length > 1 ? `Days: ${days.map(d => d.label).join(', ')}` : 'Every workout covers all muscles'} (${PLANS[settings.split].often}). ${next ? `Today: ${typeName(next)}. ` : ''}Past workouts are sorted into these days by the muscles you trained.`;
+}
+// Settings can also change from an import, a restore or another tab. The goal
+// being typed in is left alone.
+function syncControls() {
+  renderSplit();
+  PREFS.forEach(([id, key]) => { const el = $(id); el[el.type === 'checkbox' ? 'checked' : 'value'] = settings[key]; });
+  MUSCLE_IDS.forEach(m => { const el = $('goal-' + m); if (el !== document.activeElement) el.value = settings.goals[m]; });
 }
 
 export function initSettings() {
   renderGoalInputs();
+  $('split').innerHTML = Object.entries(PLANS).map(([id, p]) => `<option value="${id}">${p.label}</option>`).join('') + '<option value="none">No fixed plan</option>';
   $('goalInputs').addEventListener('input', e => {
     const id = e.target.dataset.goal;
     if (!id) return;
@@ -272,33 +343,13 @@ export function initSettings() {
   $('dialogReset').addEventListener('click', resetEditor);
   $('dialogDelete').addEventListener('click', deleteFromEditor);
 
-  // Preference controls: [element id, setting, how to read the control]
-  const prefs = [
-    ['themeSetting', 'theme', el => el.value],
-    ['unitSetting', 'unit', el => el.value],
-    ['showEstimate', 'showEstimate', el => el.checked],
-    ['showVolume', 'showVolume', el => el.checked],
-    ['showPRs', 'showPRs', el => el.checked],
-    ['oneRmFormula', 'formula', el => el.value],
-    ['stallThreshold', 'stallThreshold', el => Number(el.value)],
-    ['soreThreshold', 'soreThreshold', el => Number(el.value)],
-    ['restSeconds', 'restSeconds', el => Number(el.value)],
-    ['holdCountdown', 'holdCountdown', el => Number(el.value)],
-    ['haptics', 'haptics', el => el.checked],
-    ['clickSound', 'clickSound', el => el.checked],
-    ['recentWeeks', 'recentWeeks', el => Number(el.value)],
-    ['backupDays', 'backupDays', el => Number(el.value)],
-  ];
-  prefs.forEach(([id, key, read]) => {
-    const el = $(id);
-    el[el.type === 'checkbox' ? 'checked' : 'value'] = settings[key];
-    el.addEventListener('change', () => {
-      settings[key] = read(el);
-      if (key === 'theme') applyTheme();
-      if (key === 'unit') onUnitChanged();
+  PREFS.forEach(([id, key, readControl]) => {
+    $(id).addEventListener('change', () => {
+      settings[key] = readControl($(id));
       saveSettings();
     });
   });
+  syncControls();
   $('bodyweightSetting').addEventListener('change', e => {
     const v = Number(e.target.value);
     settings.bodyweight = v > 0 ? round1(v) : '';
@@ -308,7 +359,6 @@ export function initSettings() {
   $('weekTotal').addEventListener('click', () => {
     settings.goalSort = SORT_NEXT[settings.goalSort];
     saveSettings();
-    renderGoals();
   });
   initFolds();
 }

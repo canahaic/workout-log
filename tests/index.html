@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Workout Log tests</title>
+<style>
+  #results { font: 15px/1.5 system-ui; max-width: 760px; margin: 24px auto; padding: 0 16px; }
+  #results li { margin: 4px 0; }
+  .pass::marker { content: '✓ '; color: green; }
+  .fail::marker { content: '✗ '; color: crimson; }
+  .fail pre { white-space: pre-wrap; color: crimson; margin: 2px 0; }
+  #app { display: none; }
+</style>
+</head>
+<body>
+<div id="results"><h1 id="summary">Running…</h1><ul id="list"></ul></div>
+<div id="app"></div>
+<script type="module" src="tests.js"></script>
+</body>
+</html>

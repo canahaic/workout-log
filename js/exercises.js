@@ -90,14 +90,22 @@ export function canonicalName(typed) {
 
 /* ---------- Editing exercises (callers save the store afterwards) ---------- */
 // Store a profile only where it differs from the library default.
-export function storeProfile(name, primary, secondary, url, type = 'weight', side = false) {
+export function storeProfile(name, primary, secondary, url, type = 'weight', side = false, training = {}) {
   const key = exKey(name), lib = libraryDefault(key);
-  const profile = cleanProfile({ name, primary, secondary, url, type, side }, name);
+  const profile = cleanProfile({ name, primary, secondary, url, type, side, ...training }, name);
   if (lib && sameMuscles(lib, profile) && sameSetup(lib, profile) && !profile.url) delete settings.exercises[key];
   else settings.exercises[key] = profile;
   settings.hidden = settings.hidden.filter(k => k !== key);
 }
 
+// Marks an exercise's logged entries as measured another way (weight,
+// bodyweight, timed hold), after you changed that setting.
+export function convertEntries(key, type) {
+  workouts.forEach(w => {
+    if (exKey(w.exercise) !== key) return;
+    if (type === 'weight') delete w.kind; else w.kind = type;
+  });
+}
 // Renames every logged entry; if the new name already exists the two merge.
 export function renameExercise(oldKey, newName) {
   const newKey = exKey(newName);

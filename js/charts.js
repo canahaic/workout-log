@@ -1,22 +1,21 @@
 // The Progress screen: one estimated-1RM line chart per exercise.
 import { MUSCLES } from './config.js';
 import { $, exKey, escapeHtml, round1, plural, shortDate } from './util.js';
-import { workouts, unit } from './store.js';
+import { unit } from './store.js';
 import { profileFor, exerciseIndex, matchesSearch, exrxLink } from './exercises.js';
-import { entryBest, formulaName, entryKind, formatScore } from './analysis.js';
+import { entryBest, entryKind, formatScore, regularSessions } from './analysis.js';
 
-// Best estimate per day from regular sessions, in the current unit.
-function chartData(key) {
-  const byDate = new Map();
-  workouts.forEach(w => {
-    if (w.isDeload || exKey(w.exercise) !== key) return;
+// Best estimate per day from regular sessions, in the current unit, plus how
+// the exercise is measured. If that changed at some point, only sessions
+// measured the way the latest one was are charted.
+function chartFor(key) {
+  const kind = entryKind(regularSessions(key).at(-1)), byDate = new Map();
+  regularSessions(key, kind).forEach(w => {
     const value = entryBest(w);
     if (value !== null && !(byDate.get(w.date) >= value)) byDate.set(w.date, value);
   });
-  return [...byDate].map(([date, value]) => ({ date, value })).sort((a, b) => a.date.localeCompare(b.date));
+  return { kind, data: [...byDate].map(([date, value]) => ({ date, value })) };   // oldest first
 }
-// How an exercise's chart is measured: by its latest entry (holds chart seconds).
-const chartKind = key => entryKind([...workouts].filter(w => exKey(w.exercise) === key).sort((a, b) => b.date.localeCompare(a.date))[0]);
 
 function drawChart(canvas, data) {
   const ctx = canvas.getContext('2d');
@@ -72,7 +71,7 @@ function drawChart(canvas, data) {
 
 export function renderCharts() {
   const q = exKey($('progressFilter').value), muscle = $('progressMuscleFilter').value, u = unit();
-  const all = exerciseIndex().map(e => ({ ...e, data: chartData(e.key) })).filter(e => e.data.length);
+  const all = exerciseIndex().map(e => ({ ...e, ...chartFor(e.key) })).filter(e => e.data.length);
   const shown = all.filter(e => {
     const p = profileFor(e.name);
     return (!muscle || (p && [...p.primary, ...p.secondary].includes(muscle))) && matchesSearch(e.name, q);
@@ -82,7 +81,7 @@ export function renderCharts() {
     : q ? `Showing ${shown.length} of ${plural(all.length, 'exercise')}` : '';
   $('chartList').innerHTML = all.length && !shown.length ? '<div class="empty">No exercises match.</div>' : shown.map((e, i) => {
     const latest = e.data[e.data.length - 1].value, change = latest - e.data[0].value;
-    const best = Math.max(...e.data.map(d => d.value)), kind = chartKind(e.key), fs = v => formatScore(v, kind, u);
+    const best = Math.max(...e.data.map(d => d.value)), kind = e.kind, fs = v => formatScore(v, kind, u);
     const delta = kind === 'time' ? `${change >= 0 ? '+' : ''}${Math.round(change)} s` : `${change >= 0 ? '+' : ''}${round1(change).toFixed(1)} ${u}`;
     return `<div class="chart-card">
       <div class="chart-head"><strong>${exrxLink(e.name)}</strong><strong class="accent">${fs(latest)}</strong></div>
@@ -91,7 +90,7 @@ export function renderCharts() {
     </div>`;
   }).join('');
   $('chartList').querySelectorAll('canvas').forEach(c => drawChart(c, shown[Number(c.dataset.chart)].data));
-  $('chartLegend').textContent = all.length ? `${formulaName()} formula · best set per session (holds: longest, more with added weight) · ringed point = all-time best · deloads excluded` : '';
+  $('chartLegend').textContent = all.length ? 'Best set of the day (holds: longest, more with added weight) · ringed point = all-time best · deloads excluded. An estimate: most reliable from sets of about 10 reps or fewer, so reps past 12 add only a little.' : '';
 }
 
 export function initCharts() {
