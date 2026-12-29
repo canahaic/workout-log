@@ -17,6 +17,7 @@ A small, phone-friendly workout tracker. It stores workout entries in the browse
 - The screen stays on while the rest timer or a hold is running.
 - The days run along the top: swipe through the weeks (a dot = you trained), tap a day to open it, tap the month to jump to any date, and **Today** brings you back. Below, each muscle shows what that day added and its 7-day total.
 - **Weekly sets over time** on the Progress tab graphs each muscle's rolling 7-day sets. Tap a muscle to turn its line on or off (up to 6 at a time), drag along the graph to read any day, and pick how far back it goes. Four weeks shows every day; longer ranges show one point a week. Your choice is remembered.
+- The small tick on each weekly bar marks where it will end once your oldest sets leave the 7-day count; the line under it says how many and when. No tick means the bar stays full or empties.
 - Tap the summary on the Progress tab to sort muscles by most or least progress (remembered).
 - Built for one thumb: everything you touch often sits at the bottom of the screen: the four tabs (Train, Progress, History, Settings), back and minimize keys, and the exercise picker's filters, search and close button. Panels and the rest timer also close with a swipe down.
 - Seven themes in **Settings → Preferences**: Teal, Black (AMOLED), Light, Desktop '95, Aerobics, Pocket LCD and Chrome.

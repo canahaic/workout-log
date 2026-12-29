@@ -468,6 +468,8 @@ dialog.sheet.full.searching { margin: 0 auto auto; height: var(--vvh, 100dvh); t
 .goal-drop { display: block; margin-top: 5px; color: var(--soft); font-size: 12px; }
 .bar-drop { position: relative; }
 .bar-drop i { position: absolute; inset: 0 auto 0 var(--from); width: var(--part); background: var(--surface); opacity: .6; }
+.bar-tick { position: relative; }
+.bar-tick i { position: absolute; inset: -2px auto -2px var(--at); width: 2px; background: var(--text); opacity: .75; }
 .goal-head .done { color: var(--accent-text); font-weight: 600; }
 .week-total { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; width: 100%; padding: 0; text-align: left; color: var(--muted); font-family: inherit; background: none; border: 0; cursor: pointer; }
 .week-total small { display: inline-flex; align-items: center; align-self: center; height: 32px; padding: 0 12px; background: var(--surface2); border-radius: calc(16px * var(--round)); color: var(--accent-text); font-size: 12px; font-weight: 600; white-space: nowrap; }

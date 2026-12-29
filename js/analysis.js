@@ -121,6 +121,16 @@ export function weeklyVolume() {
   const { from, to } = lastSevenDays();
   return volumeBetween(from, to);
 }
+// The next sets to leave the 7-day count: { muscle: { sets, day } }, from the
+// oldest of the last 7 days with sets for it. day: the first one without them.
+export function nextDrops() {
+  const today = localDateStr(new Date()), out = {};
+  for (let n = 6; n >= 0; n--) {
+    const d = addDays(today, -n), { counts } = volumeBetween(d, d);
+    MUSCLE_IDS.forEach(m => { if (counts[m] && !out[m]) out[m] = { sets: counts[m], day: addDays(d, 7) }; });
+  }
+  return out;
+}
 // Sets per week over the last 4 weeks, which training a day early or late
 // barely moves. With less history, over the time there is; null under 2 weeks.
 export function averageVolume() {

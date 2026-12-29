@@ -43,9 +43,13 @@ export function celebrate(message, { size = 'normal' } = {}) {
 export const fitInput = input => input.style.setProperty('--chars', Math.max(1, input.value.length || 1));
 
 // drop: sets about to leave the count, shown faded at the end of the bar.
-export function progressBar(done, goal, label, drop = 0) {
+// next: the next sets to leave it on a normal week. A tick marks where the bar will
+// end then, unless it stays full or empties.
+export function progressBar(done, goal, label, drop = 0, next = 0) {
   const bar = `<progress max="${goal}" value="${Math.min(done, goal)}" aria-label="${label} working sets"></progress>`;
   const end = Math.min(1, done / goal), from = Math.max(0, done - drop) / goal;
+  const left = (done - next) / goal;
+  if (!drop && next && left > 0 && left < 1) return `<div class="bar-tick">${bar}<i style="--at:${Math.round(left * 100)}%"></i></div>`;
   return drop && end > from ? `<div class="bar-drop">${bar}<i style="--from:${Math.round(from * 100)}%;--part:${Math.round((end - from) * 100)}%"></i></div>` : bar;
 }
 

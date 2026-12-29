@@ -1,14 +1,14 @@
 // The Settings screen: weekly goals, progress & recovery, the exercise list
 // and editor dialog, preferences, and remembering which sections are open.
 import { MUSCLES, MUSCLE_IDS, PLANS, THEMES } from './config.js';
-import { $, exKey, escapeHtml, round1, plural, entries, convertWeight, localDateStr } from './util.js';
+import { $, exKey, escapeHtml, round1, plural, entries, convertWeight, localDateStr, addDays, weekday } from './util.js';
 import { workouts, settings, saveSettings, saveAll, uiState, saveUiState, unit } from './store.js';
 import { LIBRARY_NAMES, libraryDefault, isLibraryEntry, cleanUrl, cleanTraining, sameMuscles } from './library.js';
 import {
   profileFor, hasMuscles, muscleSummary, matchesSearch, exrxLink, isHidden,
   exerciseIndex, findExercise, loggedCount, storeProfile, renameExercise, deleteExercise, convertEntries,
 } from './exercises.js';
-import { weeklyVolume, averageVolume, entryKind } from './analysis.js';
+import { weeklyVolume, averageVolume, entryKind, nextDrops } from './analysis.js';
 import { analyzeMuscles, recoveryStatus, deloadedMuscles } from './recovery.js';
 import { stepOf } from './plan.js';
 import { plannedType, typeName } from './split.js';
@@ -20,7 +20,8 @@ import { toast, progressBar } from './ui.js';
 const SORT_NEXT = { default: 'most', most: 'least', least: 'default' };
 const SORT_LABEL = { default: '⇅ Muscle order', most: '↓ Most progress first', least: '↑ Least progress first' };
 function renderGoals() {
-  const { counts, unassigned } = weeklyVolume(), average = averageVolume(), deloaded = deloadedMuscles(), full = bunched();
+  const { counts, unassigned } = weeklyVolume(), average = averageVolume(), deloaded = deloadedMuscles(), full = bunched(), drops = nextDrops();
+  const tomorrow = addDays(localDateStr(new Date()), 1);
   const active = MUSCLES.filter(([id]) => settings.goals[id] > 0);
   const total = active.reduce((n, [id]) => n + Math.min(counts[id], settings.goals[id]), 0);
   const goal = active.reduce((n, [id]) => n + settings.goals[id], 0);
@@ -34,12 +35,15 @@ function renderGoals() {
     ? `<span><strong>${round1(total)}</strong> of ${goal} sets</span><small>${SORT_LABEL[settings.goalSort]}</small><span class="wt-met">${met} of ${active.length} muscles on track</span>` : '';
   $('goalProgress').innerHTML = (!active.length ? '<div class="empty">Set weekly goals in Settings to track sets per muscle here.</div>'
     : sorted.map(([id, label]) => {
-      const done = counts[id], goal = settings.goals[id], met = done >= goal, drop = full.get(id);
+      const done = counts[id], goal = settings.goals[id], met = done >= goal, drop = full.get(id), next = drop ? null : drops[id];
+      const note = [average && `4-week average ${round1(average[id])}`,
+        next && `${round1(next.sets)} ${next.sets > 1 ? 'drop' : 'drops'} off ${next.day === tomorrow ? 'tomorrow' : weekday(next.day)}`,
+        deloaded.has(id) && !met && 'deload this week, so fewer sets is fine'].filter(Boolean).join(' · ');
       return `<div class="goal-row${met ? ' met' : ''}">
         <div class="goal-head"><strong>${label}</strong><span class="${met ? 'done' : ''}">${round1(done)} / ${goal}${met ? ' ✓' : ''}</span></div>
-        ${progressBar(done, goal, label, drop?.sets)}
+        ${progressBar(done, goal, label, drop?.sets, next?.sets)}
         ${drop ? `<small class="goal-drop">${round1(drop.sets)} drop off ${drop.day} · do about ${drop.todo} before then</small>` : ''}
-        ${average || deloaded.has(id) ? `<small class="goal-avg">${[average && `4-week average ${round1(average[id])}`, deloaded.has(id) && !met && 'deload this week, so fewer sets is fine'].filter(Boolean).join(' · ')}</small>` : ''}
+        ${note ? `<small class="goal-avg">${note}</small>` : ''}
       </div>`;
     }).join('')) +
     (unassigned ? `<p class="note">${plural(unassigned, 'working set')} from exercises without muscles set ${unassigned === 1 ? "isn't" : "aren't"} counted.</p>` : '');

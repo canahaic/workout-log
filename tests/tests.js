@@ -652,6 +652,15 @@ test('Longer ranges plot one point a week, so every set counts once', () => {
   S.saveUiState({ setsChart: { on: { quads: 0 }, weeks: 4 } }); Sets.renderSetsChart(); same(c.getAttribute('aria-valuemax'), '27', 'daily up to 4 weeks');
   S.saveUiState({ setsChart: null });
 });
+test('A tick shows where the bar lands when the oldest sets drop off', () => {
+  const goals = { goals: { ...quadsOnly.goals } }, row = () => $('goalProgress').querySelector('.goal-row'), at = () => row().querySelector('.bar-tick i')?.style.getPropertyValue('--at');
+  reset([...workout(-6, ['Leg Extension', 3]), ...workout(-2, ['Leg Extension', 4])], goals); same(at(), '40%'); ok(row().textContent.includes('3 drop off tomorrow'), row().textContent);
+  reset([...workout(-7, ['Leg Extension', 9]), ...workout(-4, ['Leg Extension', 1]), ...workout(-2, ['Leg Extension', 4])], goals); same(at(), '40%', 'already gone ones are ignored'); ok(row().textContent.includes(`1 drops off ${U.weekday(day(3))}`), row().textContent);
+  reset([...workout(-5, ['Leg Extension', 3]), ...workout(-3, ['Leg Extension', 6]), ...workout(-1, ['Leg Extension', 5])], goals); same(at(), undefined, 'still full after'); ok(row().textContent.includes('3 drop off'), 'but it says so');
+  reset(workout(-9, ['Leg Extension', 3]), goals); same(at(), undefined, 'nothing to drop'); ok(!row().textContent.includes('drop'), row().textContent);
+  reset(workout(-2, ['Leg Extension', 4]), goals); same(at(), undefined, 'all of them'); ok(row().textContent.includes('4 drop off'), row().textContent);
+  reset(crammed(3), quadsOnly); same(at(), undefined, 'the faded warning replaces it');
+});
 test('After ten sets in one day the muscle is not done for the week', () => {
   reset(crammed(3), quadsOnly); same(A.weeklyVolume().counts.quads, 10, 'the bar is full');
   const b = Suggest.bunched().get('quads'); same([b.sets, b.day], [10, U.weekday(day(4))]); ok(b.todo >= 4 && b.todo <= 7, `about half: ${b.todo}`);
