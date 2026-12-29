@@ -173,6 +173,17 @@
     </header>
     <button type="button" class="week-total" id="weekTotal" aria-label="Change sort order"></button>
     <div id="goalProgress"></div>
+    <h2 class="section-title" id="setsTitle">Weekly sets over time</h2>
+    <div class="chart-card" id="setsCard">
+      <div class="sets-head">
+        <span id="setsWhen" class="meta"></span>
+        <select id="setsRange" aria-label="How far back the sets graph goes">
+          <option value="4">4 weeks</option><option value="12">12 weeks</option><option value="26">6 months</option><option value="52">1 year</option><option value="0">All</option>
+        </select>
+      </div>
+      <canvas id="setsCanvas" tabindex="0" role="slider" aria-label="Working sets per muscle, rolling 7 days" aria-valuemin="0"></canvas>
+      <div id="setsToggles" class="sets-toggles" role="group" aria-label="Muscles on the graph"></div>
+    </div>
     <h2 class="section-title">Recovery</h2>
     <div class="card" id="recoveryList"></div>
     <h2 class="section-title">Estimated 1RM</h2>
@@ -204,6 +215,7 @@
       <summary><h2>Weekly set goals</h2></summary>
       <p class="meta">Working sets per muscle over the last 7 days. Research suggests roughly 10–20. 0 = off.</p>
       <div id="goalInputs" class="goal-grid"></div>
+      <p class="note" id="goalsNote"></p>
       <div class="goal-actions">
         <button type="button" class="link-btn" id="goalsTen">Set all to 10</button>
         <button type="button" class="link-btn muted" id="goalsOff">Turn all off</button>

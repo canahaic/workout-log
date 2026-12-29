@@ -9,7 +9,7 @@ import { workouts, settings, unit } from './store.js';
 import { profileFor, hasMuscles, findExercise } from './exercises.js';
 import { addVolume, volumeBetween, weeklyVolume, bodyweightIn, entryBest, entryKind, entryTopText, regularSessions } from './analysis.js';
 import { dayEntries, dayPlan, dayTitle } from './suggest.js';
-import { allTypes, chooseType, dayType, focusText, plannedType, splitTitle, typeName, typeOn, typeText, workingSets } from './split.js';
+import { allTypes, chooseType, dayType, focusText, plannedType, splitTitle, trainingDays, typeName, typeOn, typeText, workingSets } from './split.js';
 import { renderBackupBanner } from './backup.js';
 import { tick } from './ui.js';
 import { timeSets, timeSpent, timeText } from './timing.js';
@@ -224,7 +224,7 @@ export function renderToday(open) {
   const { title, regions } = dayTitle(date, names);
   // The split's day: today's is worked out ahead, past days from what was done.
   const items = [...entries.map(w => ({ name: w.exercise, sets: workingSets(w) })), ...slots.map(o => ({ name: o.exName, sets: workingDone(o) || 1 }))];
-  const type = date === today ? plannedType(date, items) : slots.length ? dayType(items) : typeOn(date);
+  const type = date === today ? plannedType(date, items) : slots.length ? dayType(items, undefined, trainingDays(date)) : typeOn(date);
   const ago = date === today ? 'Today' : date === addDays(today, -1) ? 'Yesterday' : '';
   $('dayWhen').textContent = names.length || type || !ago ? [ago, longDate(date)].filter(Boolean).join(' · ') : longDate(date);
   $('dayWhen').classList.toggle('past', date !== today);   // a reminder that you'd be logging on another day

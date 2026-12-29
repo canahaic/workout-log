@@ -13,6 +13,8 @@ import {
   setScore, formatSet, formatScore, entryTop, entryKind, bodyweightIn, hasBodyweight, regularSessions,
 } from './analysis.js';
 import { analyzeMuscles, needsDeload } from './recovery.js';
+import { dayPlan } from './suggest.js';
+import { dayStamp, workingSets } from './split.js';
 import { planNext, deloadSets, easierWeight, gridOf, stepOf, inUnit } from './plan.js';
 import { timeSets, isLive, clock } from './timing.js';
 import { openEntryEditor, openDayNotes } from './history.js';
@@ -91,10 +93,11 @@ const score = (w, r) => setScore(w, r, kind, bw());
 const fmt = s => formatSet(s, kind, side);
 const repStep = () => (kind === 'time' ? 5 : 1);
 const exStep = () => stepOf(exName), exOrigin = () => gridOf(exName).origin;
-// Logged sets as they're saved, with their timing.
+// Logged sets as they're saved, with their timing and what was asked for (unless
+// that was only a guess, or a deload).
 function doneSets() {
   const times = timeSets(sets, kind, side);
-  return sets.map((s, i) => (s.done && valid(s) ? { ...clean(s), ...times[i] } : null)).filter(Boolean);
+  return sets.map((s, i) => (s.done && valid(s) ? { ...clean(s), ...times[i], ...(s.goal && base.match && !isDeload ? { goal: s.goal } : {}) } : null)).filter(Boolean);
 }
 const shortUnit = () => (unit() === 'lbs' ? 'lb' : 'kg');
 
@@ -541,7 +544,8 @@ function loadExercise(name) {
   hideOver();
   startedAt = new Date().toISOString();
   ease = null;
-  const plan = planNext(exName, exDate, { startedAt, kind, hold: whyHold() });
+  const more = dayPlan(exDate).items.find(x => exKey(x.name) === exKey(exName))?.more || '';
+  const plan = planNext(exName, exDate, { startedAt, kind, hold: whyHold(), more });
   base = { id: plan.ref?.id || '', match: plan.match };
   sets = plan.sets.length ? plan.sets : [{ weight: kind === 'weight' ? '' : '0', reps: '', working: true, done: false, touched: false }];
   active = 0;
@@ -629,12 +633,14 @@ function pushEntry() {
   const done = doneSets(), exercise = canonicalName(exName);
   if (!done.length) return '';
   if (!workouts.some(w => w.id === draftId)) {
+    const items = [...workouts.filter(w => w.date === exDate).map(w => ({ name: w.exercise, sets: workingSets(w) })), { name: exercise, sets: workingSets({ sets: done }) }];
+    const day = dayStamp(exDate, items);
     workouts.push({
       id: draftId, date: exDate, exercise, unit: draftUnit, sets: done, sore, isDeload,
       ...(kind !== 'weight' ? { kind } : {}), ...(side ? { side } : {}),
       // Bodyweight at the time, so later changes to it don't rewrite history.
       ...(kind !== 'weight' && hasBodyweight() ? { bodyweight: round1(bw()) } : {}),
-      ...(note ? { note } : {}), ...(startedAt ? { startedAt } : {}), createdAt: new Date().toISOString(),
+      ...(day ? { day } : {}), ...(note ? { note } : {}), ...(startedAt ? { startedAt } : {}), createdAt: new Date().toISOString(),
     });
   }
   return exercise;

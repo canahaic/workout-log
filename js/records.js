@@ -9,6 +9,11 @@ const finite = (v, fallback = 0) => (v !== '' && v !== null && Number.isFinite(N
 // Timing saved with a set (see timing.js), where there is any.
 export const cleanTiming = s => Object.fromEntries(['at', 'secs', 'rest'].filter(k => finite(s?.[k]) > 0).map(k => [k, Math.round(finite(s[k]))]));
 
+// What the app had asked for on a set ({ weight, reps }), and the timing: everything
+// kept with a set besides what you lifted.
+const cleanGoal = s => (finite(s?.goal?.reps) > 0 && Number.isFinite(Number(s.goal.weight)) ? { goal: { weight: finite(s.goal.weight), reps: finite(s.goal.reps) } } : {});
+export const cleanExtras = s => ({ ...cleanTiming(s), ...cleanGoal(s) });
+
 // A safe copy of one entry, or null when it can't be used (no id, exercise,
 // real date or sets). Everything the app reads has the right type afterwards.
 export function cleanEntry(w) {
@@ -20,7 +25,7 @@ export function cleanEntry(w) {
     exercise: w.exercise.trim(),
     unit: UNITS.includes(w.unit) ? w.unit : 'lbs',
     sets: w.sets.filter(s => s && typeof s === 'object')
-      .map(s => ({ weight: finite(s.weight), reps: Math.max(0, finite(s.reps)), working: !!s.working, ...cleanTiming(s) })),
+      .map(s => ({ weight: finite(s.weight), reps: Math.max(0, finite(s.reps)), working: !!s.working, ...cleanExtras(s) })),
     sore: !!w.sore,
     isDeload: !!w.isDeload,
   };
@@ -28,6 +33,8 @@ export function cleanEntry(w) {
   if (out.side) out.side = true; else delete out.side;
   if (!(Number(out.bodyweight) > 0)) delete out.bodyweight; else out.bodyweight = Number(out.bodyweight);
   if (typeof out.note !== 'string' || !out.note) delete out.note;
+  // The day it was planned as: { plan, split, focus } (see split.js).
+  if (out.day && ['plan', 'split', 'focus'].every(k => typeof out.day[k] === 'string')) out.day = { plan: out.day.plan, split: out.day.split, focus: out.day.focus }; else delete out.day;
   if (typeof out.createdAt !== 'string') delete out.createdAt;
   if (typeof out.startedAt !== 'string' || Number.isNaN(Date.parse(out.startedAt))) delete out.startedAt;
   return out;

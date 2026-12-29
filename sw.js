@@ -5,7 +5,7 @@
 //
 // Publishing an update needs no version change here. Only when you add or
 // remove a file: update APP_FILES and raise the number in APP_CACHE.
-const APP_CACHE = 'workout-log-v25';
+const APP_CACHE = 'workout-log-v28';
 const FONT_CACHE = 'workout-log-fonts';
 const APP_FILES = [
   './index.html',
@@ -36,6 +36,7 @@ const APP_FILES = [
   './js/log.js',
   './js/history.js',
   './js/charts.js',
+  './js/setschart.js',
   './js/settings.js',
   './js/backup.js',
 ];

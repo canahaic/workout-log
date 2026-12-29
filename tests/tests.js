@@ -45,6 +45,7 @@ const X = await import('../js/exercises.js');
 const Log = await import('../js/log.js');
 const Hist = await import('../js/history.js');
 const Set_ = await import('../js/settings.js');
+const Sets = await import('../js/setschart.js');
 const Backup = await import('../js/backup.js');
 const { LIBRARY, MUSCLE_IDS } = await import('../js/config.js');
 const $ = U.$;
@@ -54,6 +55,7 @@ S.onSaveError(() => { saveErrors++; });
 Set_.initSettings();
 Hist.initHistory();
 Log.initLog();
+Sets.initSetsChart();
 S.onChange(info => { Log.refreshLog(info); Hist.renderHistory(); Set_.renderSettings(); Set_.renderProgress(); });
 
 /* ---------- Helpers ---------- */
@@ -346,6 +348,75 @@ test('Following the suggestions for 14 weeks tracks real strength', () => {
   });
 });
 
+/* ---------- The plan saved with the workout, and one yardstick ---------- */
+const goalSet = (weight, reps, goal) => ({ weight, reps, working: true, goal: { weight: goal[0], reps: goal[1] } });
+test('The day and each set\'s target are saved, and survive a backup and an edit', () => {
+  reset(rotation()); pick('Bench Press'); $('logSet').click(); finish();
+  const w = stored().at(-1); same(w.day, { plan: 'ppl', split: 'push', focus: 'chest' }); same([w.sets[0].goal.weight, w.sets[0].goal.reps], [w.sets[0].weight, w.sets[0].reps]);
+  const c = R.cleanEntry(JSON.parse(JSON.stringify(w))); same([c.day, c.sets[0].goal], [w.day, w.sets[0].goal]);
+  same([R.cleanEntry({ ...w, day: { plan: 5 } }).day, R.cleanEntry({ ...w, sets: [{ ...w.sets[0], goal: { weight: 'x', reps: 5 } }] }).sets[0].goal], [undefined, undefined], 'damaged ones are dropped');
+  Hist.openEntryEditor(w.id); $('entrySave').click(); same([stored().at(-1).day, stored().at(-1).sets[0].goal], [w.day, w.sets[0].goal], 'edited');
+  Hist.openEntryEditor(w.id); $('entryDate').value = day(-1); $('entryUnit').value = 'kg'; $('entrySave').click(); const m = S.workouts.find(x => x.id === w.id); same([m.day, m.sets[0].goal], [undefined, undefined], 'moved');
+});
+test('A saved day counts over a guess, unless the split changed or the work is another day\'s', () => {
+  const pull = { plan: 'ppl', split: 'pull', focus: 'uback' }, tag = (list, d) => list.map(w => ({ ...w, day: d }));
+  reset(tag(workout(-1, ['Lat Pulldown', 3], ['Face Pull', 3]), pull)); same(Split.typeOn(day(-1)), { split: 'pull', focus: 'uback' });
+  reset(tag(workout(-1, ['Lat Pulldown', 3], ['Face Pull', 3]), { ...pull, plan: 'ul' })); same(Split.typeOn(day(-1)).focus, 'lats');
+  reset(tag(workout(-1, ['Squat', 4], ['Leg Curl', 3]), pull)); same(Split.typeOn(day(-1)).split, 'legs');
+});
+test('One set of another focus does not flip the day; opening with it does', () => {
+  reset([...rotation(), ...workout(-3, ['Bench Press', 3]), ...workout(-2, ['Leg Extension', 3])]);   // lats are due
+  const now = (...list) => Split.plannedType(today(), list.map(([name, sets]) => ({ name, sets }))).focus;
+  same([now(['Lat Pulldown', 3]), now(['Chest-Supported Row', 4], ['Face Pull', 3]), now(['Lat Pulldown', 4], ['Chest-Supported Row', 3])], ['lats', 'uback', 'lats']);
+});
+test('A lift that opens both leg days does not decide which one it is', () => {
+  const list = [...workout(-12, ['Leg Press', 2], ['Leg Extension', 4]), ...workout(-9, ['Leg Press', 2], ['Leg Curl', 3], ['Hip Thrust', 2]), ...workout(-6, ['Leg Press', 2], ['Leg Extension', 4]), ...workout(-3, ['Bench Press', 3]), ...workout(-2, ['Lat Pulldown', 3])];
+  reset(list); same(Split.plannedType(today()).focus, 'hams');
+  reset([...list, ...workout(0, ['Leg Press', 2])]); same(Split.plannedType(today(), [{ name: 'Leg Press', sets: 2 }]).focus, 'hams', 'after leg press');
+  ok(!upNext().includes('Leg Extension'), `stays on hamstrings: ${upNext()}`);
+});
+test('Reaching the target never counts as weaker; clearly missing it does', () => {
+  const heavy = sets => [entry(day(-8), 'Overhead Press', [[155, 5]]), { ...entry(day(-3), 'Overhead Press', []), sets }];
+  reset(heavy([goalSet(160, 3, [160, 3])])); let [a] = Rec.analyzeMuscles(['fdelt']); same([a.latest, a.dips], ['improved', 0]); same(planned('Overhead Press'), [[160, 4]], 'goes on from there');
+  reset(heavy([goalSet(155, 2, [160, 3])])); [a] = Rec.analyzeMuscles(['fdelt']); same(a.dips, 1);
+});
+test('Going up in weight does not ask for less than you just did', () => {
+  reset([entry(day(-3), 'Overhead Press', [[155, 5]])]); const [[w, r]] = planned('Overhead Press');
+  ok(w === 160 && A.estimateOneRm(w, r) >= A.estimateOneRm(155, 5) * .995, `${w} × ${r}`);
+  reset([entry(day(-3), 'Leg Press', [[540, 2]])]); same(planned('Leg Press'), [[540, 3]], 'no singles');
+});
+
+/* ---------- Order in the workout ---------- */
+const order = (n, ...list) => list.map(([name, ...sets], i) => entry(day(n), name, sets, { createdAt: `${day(n)}T10:${10 + i}:00.000Z` }));
+test('New to a point in the workout: the target is lowered for the work already done', () => {
+  const past = order(-4, ['Chest-Supported Row', [230, 8], [230, 8]]), before = order(0, ['Lat Pulldown', [190, 8], [190, 8], [190, 8], [190, 8]], ['Barbell Row', [185, 8], [185, 8], [185, 8], [185, 8]]);
+  reset(past); same(planned('Chest-Supported Row')[0][0], 235, 'fresh');
+  reset([...past, ...before]); const plan = Plan.planNext('Chest-Supported Row', today()), [w, r] = planned('Chest-Supported Row')[0];
+  same(plan.match, false); ok(w < 230 && r >= 7, `${w} × ${r}`); ok(plan.sets[0].plan.includes('Lowered'), plan.sets[0].plan);
+  pick('Chest-Supported Row'); $('logSet').click(); finish(); same(stored().at(-1).sets[0].goal, undefined, 'a guess is not held against you');
+});
+test('Weak when tired never lowers the fresh target; stronger when tired raises it', () => {
+  const tired = (n, reps) => order(n, ['Bench Press', [225, 5], [225, 5], [225, 5]], ['Incline Bench Press', [155, 8], [155, 8], [155, 8]], ['Cable Fly', [100, reps]]);
+  const fresh = order(-9, ['Cable Fly', [130, 9]]);
+  reset([...tired(-14, 9), ...fresh]); same(planned('Cable Fly'), [[130, 10]]);
+  reset([...tired(-14, 9), ...fresh, ...tired(-4, 6)]); same(planned('Cable Fly'), [[130, 10]], 'weak');
+  reset([...tired(-14, 9), ...fresh, ...tired(-4, 12)]); same(planned('Cable Fly'), [[130, 11]], 'strong'); ok(Plan.planNext('Cable Fly', today()).sets[0].plan.includes('got stronger'), 'says why');
+});
+test('Fresher than last time: builds on the last time it was that fresh', () => {
+  reset([...order(-8, ['Cable Fly', [160, 9]]), ...order(-3, ['Bench Press', [225, 5]], ['Cable Fly', [160, 8]])]);
+  same(planned('Cable Fly'), [[160, 10]]); ok(Plan.planNext('Cable Fly', today()).sets[0].plan.includes('as fresh as today'), 'says so');
+});
+test('How much weaker you get when tired is learned from your log', () => {
+  const at8 = { prior: 8, again: false }, days = drop => [-20, -16, -12, -8].flatMap((n, i) => (i % 2 ? order(n, ['Bench Press', ...Array(8).fill([225, 5])], ['Cable Fly', [200 * (1 - drop), 10]]) : order(n, ['Cable Fly', [200, 10]])));
+  reset([]); ok(Math.abs(A.tiredFactor('Cable Fly', at8) - .9) < .001, 'to begin with');
+  reset(days(.2)); const f = A.tiredFactor('Cable Fly', at8); ok(f < .85 && f > .78, `20% weaker: ${f}`);
+  reset(days(0)); ok(A.tiredFactor('Cable Fly', at8) > .97, 'no difference'); same(A.tiredFactor('Cable Fly', { prior: 0, again: false }), 1);
+});
+test('Curls after back work are not compared with fresh ones', () => {
+  const back = n => order(n, ['Lat Pulldown', [190, 8], [190, 8], [190, 8], [190, 8]], ['Chest-Supported Row', [230, 8], [230, 8], [230, 8], [230, 8]], ['Preacher Curl', [70, 10], [70, 8], [70, 8]], ['Reverse Curl', [30, 9], [30, 9]]);
+  reset([...order(-6, ['Reverse Curl', [40, 7], [40, 7]]), ...back(-3)]); same(Rec.analyzeMuscles(['forearms'])[0].dips, 0);
+});
+
 /* ---------- Suggestions ---------- */
 test('Weight goes up once every set tops the range, by a step that fits', () => {
   reset([entry(day(-3), 'Squat', [[200, 8], [200, 8], [200, 7]])]); same(planned('Squat'), [[200, 8], [200, 8], [200, 8]]);
@@ -533,6 +604,81 @@ test('A muscle short on sets moves its exercises up; one that is done moves down
   S.uiState.dayType = { date: today(), split: 'pull', focus: 'lats' };
   ok(rank('Preacher Curl') > before, `curls drop once biceps are done (${before} to ${rank('Preacher Curl')})`);
   S.uiState.dayType = null;
+});
+test('Short of today\'s share of a goal: a set more, on the page and in the exercise', () => {
+  const list = [-13, -10, -7, -4].flatMap((n, i) => workout(n, ['Leg Press', 2], [i % 2 ? 'Leg Curl' : 'Leg Extension', 3], ['Calf Raise', 3]));
+  const go = (goals, extra = []) => { reset([...list, ...extra], { goals: { ...Object.fromEntries(MUSCLE_IDS.map(m => [m, 0])), ...goals } }); change('planTypeSelect', 'legs:quads'); };
+  go({ calves: 12 }); const item = Suggest.dayPlan(today()).items.find(x => x.name === 'Calf Raise'); ok(item.more.startsWith('Calves') && item.why.includes('1 more set'), JSON.stringify(item));
+  $('planList').querySelector('[data-suggest="Calf Raise"]').click(); same($('setList').children.length, 4); $('discardExercise').click();
+  go({ calves: 5 }); same(Suggest.dayPlan(today()).items.find(x => x.name === 'Calf Raise').more, '', 'enough as it is');
+  go({ calves: 12 }, [entry(day(-2), 'Calf Raise', [[100, 5]], { sore: true }), entry(day(-1), 'Calf Raise', [[100, 5]], { sore: true })]);
+  ok(Suggest.dayPlan(today()).items.every(x => !x.more), 'not for a sore muscle');
+  change('planTypeSelect', '');
+});
+// Quads twice a week, 5 sets each, then 10 in one day `ago` days back.
+const crammed = ago => [...[-24, -21, -17, -14].map(n => n - ago + 3), ...[]].flatMap(n => workout(n, ['Leg Press', 2], ['Leg Extension', 3], ['Leg Curl', 3])).concat(workout(-ago, ['Leg Press', 2], ['Leg Extension', 8], ['Leg Curl', 3]));
+const quadsOnly = { goals: { ...Object.fromEntries(MUSCLE_IDS.map(m => [m, 0])), quads: 10 } };
+test('Weekly sets over time: every day matches the 7-day count', () => {
+  reset([...rotation(), ...workout(0, ['Bench Press', 4])]);
+  const list = A.rollingSets(day(-9), today()); same([list.length, list[0].date, list.at(-1).date], [10, day(-9), today()]);
+  list.forEach(d => same(d.counts, A.volumeBetween(U.addDays(d.date, -6), d.date).counts, d.date));
+  same(list.at(-1).counts, A.weeklyVolume().counts, 'today');
+});
+test('Muscles turn on and off on the sets graph, keep their color, and are remembered', () => {
+  reset(rotation()); S.saveUiState({ setsChart: null }); Sets.renderSetsChart();
+  const b = m => $('setsToggles').querySelector(`[data-muscle="${m}"]`), isOn = m => b(m).getAttribute('aria-pressed') === 'true';
+  const color = m => b(m).querySelector('line').getAttribute('style'), count = () => $('setsToggles').querySelectorAll('[aria-pressed="true"]').length;
+  same(count(), 4); const was = color('quads'); b('chest').click(); same([isOn('chest'), color('quads') === was, count()], [false, true, 3]);
+  ['chest', 'biceps', 'triceps'].forEach(m => b(m).click()); same(count(), 6); b('calves').click(); same([count(), isOn('calves')], [6, false], 'six at most');
+  same(new Set([...$('setsToggles').querySelectorAll('line')].map(l => l.getAttribute('style'))).size, 6, 'all different');
+  same(Object.keys(JSON.parse(store.get('simpleWorkoutLog_ui_v1')).setsChart.on).sort(), ['biceps', 'chest', 'hams', 'lats', 'quads', 'triceps']);
+  ['biceps', 'chest', 'hams', 'lats', 'quads', 'triceps'].forEach(m => b(m).click()); same(count(), 0, 'all off');
+  S.uiState.setsChart = { on: { nope: 0, chest: 99, lats: 1, quads: 1 }, weeks: 7 }; Sets.renderSetsChart(); same([count(), $('setsRange').value], [1, '12'], 'damaged settings');
+  S.saveUiState({ setsChart: null });
+});
+test('The sets graph reads out any day, and hides with nothing logged', () => {
+  reset([...workout(-8, ['Leg Extension', 4]), ...workout(-1, ['Leg Extension', 3])], { goals: { quads: 10 } }); Sets.renderSetsChart();
+  const quads = () => $('setsToggles').querySelector('[data-muscle="quads"] b').textContent, key = k => $('setsCanvas').dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+  same([$('setsWhen').textContent, quads()], ['Last 7 days', '3/10']);
+  key('Home'); same([$('setsWhen').textContent, quads()], [`7 days to ${U.longDate(day(-8))}`, '4/10']); key('End'); same(quads(), '3/10');
+  reset(); Sets.renderSetsChart(); ok($('setsCard').classList.contains('hidden'), 'hidden');
+});
+test('Longer ranges plot one point a week, so every set counts once', () => {
+  reset(Array.from({ length: 40 }, (_, i) => i * 2).flatMap(n => workout(-n, ['Leg Extension', 2]))); S.saveUiState({ setsChart: { on: { quads: 0 }, weeks: 12 } }); Sets.renderSetsChart();
+  const c = $('setsCanvas'), key = k => c.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })), value = () => Number($('setsToggles').querySelector('[data-muscle="quads"] b').textContent.split('/')[0]);
+  let sum = value(), n = 1; const points = Number(c.getAttribute('aria-valuemax')) + 1; same(points, 11);
+  while (n < points) { key('ArrowLeft'); sum += value(); n++; }
+  same(sum, A.volumeBetween(day(-76), today()).counts.quads, 'adds up to every set in those weeks');
+  S.saveUiState({ setsChart: { on: { quads: 0 }, weeks: 4 } }); Sets.renderSetsChart(); same(c.getAttribute('aria-valuemax'), '27', 'daily up to 4 weeks');
+  S.saveUiState({ setsChart: null });
+});
+test('After ten sets in one day the muscle is not done for the week', () => {
+  reset(crammed(3), quadsOnly); same(A.weeklyVolume().counts.quads, 10, 'the bar is full');
+  const b = Suggest.bunched().get('quads'); same([b.sets, b.day], [10, U.weekday(day(4))]); ok(b.todo >= 4 && b.todo <= 7, `about half: ${b.todo}`);
+  const text = $('goalProgress').textContent; ok(text.includes(`10 drop off ${b.day}`) && text.includes(`do about ${b.todo}`), text); ok($('goalProgress').querySelector('.bar-drop i'), 'faded');
+  change('planTypeSelect', 'legs:quads'); const items = Suggest.dayPlan(today()).items; ok(items.some(x => x.why.includes(`Quads 10 sets drop off ${b.day}`)), JSON.stringify(items)); change('planTypeSelect', '');
+  S.setWorkouts([...S.workouts, ...workout(-1, ['Leg Extension', 6])]); same(Suggest.bunched().size, 0, 'settled once you did your share');
+});
+test('An even week, a once-a-week muscle and too little history give no warning', () => {
+  reset([-24, -21, -17, -14, -10, -7, -3].flatMap(n => workout(n, ['Leg Press', 2], ['Leg Extension', 3])), quadsOnly); same([Suggest.bunched().size, $('goalProgress').querySelector('.bar-drop')], [0, null]);
+  reset([-24, -17, -10, -3].flatMap(n => workout(n, ['Leg Extension', 10])), quadsOnly); same(Suggest.bunched().size, 0, 'once a week on purpose');
+  reset(workout(-3, ['Leg Extension', 10]), quadsOnly); same(Suggest.bunched().size, 0, 'new');
+});
+test('A one-off day with far more sets is not copied; a set or two more is', () => {
+  const sets = () => Plan.planNext('Leg Extension', today()).sets.length;
+  reset(crammed(3)); same(sets(), 3);
+  reset([-17, -14, -10].flatMap(n => workout(n, ['Leg Extension', 3])).concat(workout(-3, ['Leg Extension', 5]))); same(sets(), 5);
+  reset([-17, -14, -10].flatMap(n => workout(n, ['Leg Extension', 3])).concat([-7, -5, -3].flatMap(n => workout(n, ['Leg Extension', 6])))); same(sets(), 6, 'a new habit');
+});
+test('Far behind: the plan spreads the work instead of cramming', () => {
+  reset([-24, -21, -17, -14, -10].flatMap(n => workout(n, ['Leg Press', 2], ['Leg Extension', 3])), quadsOnly); change('planTypeSelect', 'legs:quads');
+  const n = Suggest.dayPlan(today()).items.reduce((sum, x) => sum + (X.primaryOf(x.name).includes('quads') ? Plan.planNext(x.name, today(), { more: x.more }).sets.length : 0), 0);
+  ok(n >= 5 && n <= 8, `${n} sets, 10 short`); change('planTypeSelect', '');
+});
+test('Goals that do not fit the days you train are pointed out', () => {
+  const list = [-20, -13, -6].flatMap(n => workout(n, ['Leg Extension', 3]));
+  reset(list, { goals: { quads: 18 } }); same(Suggest.crowdedGoals(), ['Quads']); ok($('goalsNote').textContent.includes('quads'), $('goalsNote').textContent);
+  reset(list, { goals: { quads: 8 } }); same([Suggest.crowdedGoals(), $('goalsNote').textContent], [[], '']);
 });
 test('Done and open exercises leave the plan, and the usual number ends it', () => {
   reset([...rotation(), ...workout(0, ['Bench Press', 3])]);

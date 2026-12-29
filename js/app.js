@@ -5,6 +5,7 @@ import { nav, toast } from './ui.js';
 import { initLog, refreshLog, showToday, isLogging } from './log.js';
 import { initHistory, renderHistory } from './history.js';
 import { initCharts, renderCharts } from './charts.js';
+import { initSetsChart, renderSetsChart } from './setschart.js';
 import { initSettings, renderSettings, renderProgress, openEditor, applyTheme } from './settings.js';
 import { initBackup } from './backup.js';
 
@@ -23,7 +24,7 @@ function show(view) {
 // Draws the screen that's showing; the others are drawn when they're opened.
 function renderView(info) {
   if (nav.view === 'train') refreshLog(info);
-  if (nav.view === 'progress') { renderProgress(); renderCharts(); }
+  if (nav.view === 'progress') { renderProgress(); renderSetsChart(); renderCharts(); }
   if (nav.view === 'history') renderHistory();
   if (nav.view === 'settings') renderSettings();
 }
@@ -37,7 +38,7 @@ function renderAll(info) {
 
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
 document.addEventListener('edit-muscles', e => openEditor(e.detail));
-window.addEventListener('resize', () => { if (nav.view === 'progress') renderCharts(); });
+window.addEventListener('resize', () => { if (nav.view === 'progress') { renderSetsChart(); renderCharts(); } });
 
 // Phone back button. The app keeps one spare history step (added on a tap, as
 // Android ignores steps added without one). Each back press uses it up:
@@ -69,6 +70,7 @@ applyTheme();
 initSettings();
 initHistory();
 initCharts();
+initSetsChart();
 initBackup();
 initLog();
 show('train');

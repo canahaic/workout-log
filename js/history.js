@@ -6,7 +6,7 @@ import { workouts, setWorkouts, saveWorkouts } from './store.js';
 import { profileFor, exerciseIndex, exrxLink, suggestionPool, canonicalName, typeOf, perSide } from './exercises.js';
 import { toast, closeOnBackdrop, swipeDown } from './ui.js';
 import { entryKind, formatSet } from './analysis.js';
-import { cleanTiming } from './records.js';
+import { cleanExtras } from './records.js';
 import { typeName, typeOn } from './split.js';
 import { averageRest, clock, timeSpent, timeText } from './timing.js';
 
@@ -123,7 +123,7 @@ let editingId = '';
 function entrySetRow(s = {}) {
   const row = document.createElement('div');
   row.className = 'entry-set';
-  row.timing = cleanTiming(s);         // kept with the set when it's edited
+  row.extras = cleanExtras(s);         // kept with the set when it's edited
   row.innerHTML = `<span class="setnum"></span>
     <input class="weight-input" type="number" ${editingKind === 'bodyweight' ? '' : 'min="0" '}step="any" inputmode="decimal" aria-label="${editingKind === 'weight' ? 'Weight' : 'Added weight'}" placeholder="${editingKind === 'weight' ? 'weight' : '+ kg/lb'}" value="${escapeHtml(s.weight ?? '')}">
     <input class="reps-input" type="number" min="0" step="1" inputmode="numeric" aria-label="${editingKind === 'time' ? 'Seconds' : 'Reps'}" placeholder="${editingKind === 'time' ? 'secs' : 'reps'}" value="${escapeHtml(s.reps ?? '')}">
@@ -171,7 +171,7 @@ function onEntryNameChange() {
   const same = exKey(name) === exKey(w.exercise), known = profileFor(name);
   editingKind = same || !known ? entryKind(w) : typeOf(name);
   editingSide = same || !known ? !!w.side : perSide(name);
-  const rows = [...$('entrySets').children].map(r => ({ weight: r.querySelector('.weight-input').value, reps: r.querySelector('.reps-input').value, working: entryRowWorking(r), ...r.timing }));
+  const rows = [...$('entrySets').children].map(r => ({ weight: r.querySelector('.weight-input').value, reps: r.querySelector('.reps-input').value, working: entryRowWorking(r), ...r.extras }));
   $('entrySets').innerHTML = '';
   rows.forEach(entrySetRow);
   labelSets();
@@ -184,12 +184,15 @@ function saveEntryEditor() {
   const sets = [...$('entrySets').children].map(r => ({
     weight: Number(r.querySelector('.weight-input').value),
     reps: Number(r.querySelector('.reps-input').value),
-    working: entryRowWorking(r), ...r.timing,
+    working: entryRowWorking(r), ...r.extras,
   })).filter(s => Number.isFinite(s.weight) && (editingKind === 'bodyweight' || s.weight >= 0) && Number.isFinite(s.reps) && s.reps > 0);
   if (!typed) return alert('Enter an exercise name.');
   if (!isDateStr(date)) return alert('Pick a date.');
   if (!sets.length) return alert('Keep at least one set with reps, or delete the entry instead.');
   const newUnit = $('entryUnit').value;
+  // Another exercise or unit: the targets no longer apply. Another day: nor does the day's plan.
+  if (exKey(typed) !== exKey(w.exercise) || newUnit !== (w.unit || 'lbs')) sets.forEach(s => { delete s.goal; });
+  if (date !== w.date) delete w.day;
   // The bodyweight saved with it was right in the old unit: same weight, new unit.
   if (Number(w.bodyweight) > 0) w.bodyweight = round1(convertWeight(Number(w.bodyweight), w.unit || 'lbs', newUnit));
   if (editingKind === 'weight') delete w.kind; else w.kind = editingKind;

@@ -42,8 +42,12 @@ export function celebrate(message, { size = 'normal' } = {}) {
 // Number inputs size to their value so the unit sits right after it.
 export const fitInput = input => input.style.setProperty('--chars', Math.max(1, input.value.length || 1));
 
-export const progressBar = (done, goal, label) =>
-  `<progress max="${goal}" value="${Math.min(done, goal)}" aria-label="${label} working sets"></progress>`;
+// drop: sets about to leave the count, shown faded at the end of the bar.
+export function progressBar(done, goal, label, drop = 0) {
+  const bar = `<progress max="${goal}" value="${Math.min(done, goal)}" aria-label="${label} working sets"></progress>`;
+  const end = Math.min(1, done / goal), from = Math.max(0, done - drop) / goal;
+  return drop && end > from ? `<div class="bar-drop">${bar}<i style="--from:${Math.round(from * 100)}%;--part:${Math.round((end - from) * 100)}%"></i></div>` : bar;
+}
 
 // Close a sheet when the dimmed area outside it is tapped. The tap must start
 // there too: a layout change mid-tap (like the search box moving) can make the

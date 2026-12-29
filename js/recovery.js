@@ -1,12 +1,12 @@
 // Per-muscle progress and recovery: stalls, dips, soreness and deloads.
 // Every day on which any exercise with a muscle as a primary was logged is one
 // session for it, however many of those exercises were done that day.
-import { MUSCLE_IDS, SESSION_REGRESSION, muscleLabel } from './config.js';
+import { MUSCLE_IDS, muscleLabel } from './config.js';
 import { exKey, convertWeight, round1, plural, cap, addDays, localDateStr, lastSevenDays, shortDate } from './util.js';
 import { workouts, settings, unit, dataVersion } from './store.js';
 import { primaryOf, findExercise, sessionsFor } from './exercises.js';
 import {
-  bodyweightIn, entryKind, formatSet, judgedBest, logBook, moreReps, positionOf, recentBest, regularSessions, setScore, shortRest, similar,
+  bodyweightIn, entryKind, formatSet, heavier, judgedBest, logBook, metGoal, moreReps, positionOf, recentBest, regularSessions, setScore, shortRest, similar, weaker,
 } from './analysis.js';
 import { nextStep } from './plan.js';
 
@@ -20,8 +20,9 @@ export function needsDeload(name) {
 }
 
 // One entry vs. the recent best at the same point in a workout:
-// 'improved'  beat it, or matched it with more reps on the other sets;
-// 'regressed' more than 2.5% below it;
+// 'improved'  beat it, matched it with more reps on the other sets, or reached a
+//             target at a heavier weight;
+// 'regressed' clearly weaker (see weaker() in analysis.js);
 // 'same'      in between;  'none' nothing fair to compare with.
 export function compareToRecent(cur) {
   const u = cur.unit || 'lbs', best = recentBest(cur.exercise, cur.date, positionOf(cur), cur, u), now = judgedBest(cur, u);
@@ -30,8 +31,9 @@ export function compareToRecent(cur) {
   // Only sessions at another point in a workout: beating a fresher one still counts.
   if (best.kind === 'other') return beat && positionOf(best.entry).prior <= positionOf(cur).prior ? 'improved' : 'none';
   if (beat) return 'improved';
+  if (metGoal(cur) && heavier(cur, best.entry)) return 'improved';
   // Weaker after clearly shorter rests says nothing about strength.
-  if (now < best.value * (1 - SESSION_REGRESSION)) return shortRest(cur, best.entry) ? 'none' : 'regressed';
+  if (weaker(cur, best.entry)) return shortRest(cur, best.entry) ? 'none' : 'regressed';
   return moreReps(cur, best.entry) ? 'improved' : 'same';
 }
 

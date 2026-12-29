@@ -1,6 +1,6 @@
 // The training split from Settings: what kind of day a workout was, and which one
-// is next. Days with two focuses take turns. Nothing is entered by hand: past
-// days are recognized by the muscles they trained.
+// is next. Days with two focuses take turns. Each entry is saved with the day it
+// was planned as; days without that are recognized by the muscles they trained.
 import { PLANS } from './config.js';
 import { exKey, cap } from './util.js';
 import { workouts, settings, uiState, saveUiState, dataVersion } from './store.js';
@@ -62,17 +62,41 @@ export function lean(name, split) {
   const [a, b] = focusesOf(split).map(f => primaryOf(name).reduce((n, m) => n + (FOCUS[f]?.of[m] || 0), 0));
   return a - (b || 0);
 }
+const nextFocus = (split, past) => {
+  const last = past.find(d => d.type?.split === split)?.type.focus, [a, b] = focusesOf(split);
+  return last === a && b ? b : a;
+};
+// Which focus day it was: the one that was due, unless what you did clearly says
+// otherwise. What you open with counts double. A lift that suits both (rows), or
+// that you do on both (leg press), goes by how often you've done it on each.
+// past: earlier days, newest first.
+const CONTRARY = 3;                     // sets toward the other focus it takes
+function focusFor(split, items, past) {
+  const [a, b] = focusesOf(split);
+  if (!b) return a;
+  const due = nextFocus(split, past), same = past.filter(d => d.type?.split === split);
+  const main = name => primaryOf(name).some(m => !ACCESSORY.has(m) && musclesOf(split).includes(m));
+  const says = ({ name, sets }) => {
+    const n = lean(name, split), on = same.filter(d => d.items.some(x => x.key === exKey(name)));
+    if (!main(name) || (n && new Set(on.map(d => d.type.focus)).size < 2)) return n * sets;
+    return on.reduce((sum, d) => sum + (d.type.focus === a ? 1 : -1), 0) / (on.length + 1) * sets;
+  };
+  const opener = items.find(x => main(x.name));
+  const sum = items.reduce((n, x) => n + says(x) * (x === opener ? 2 : 1), 0), against = due === a ? -sum : sum;
+  return against >= (same.length ? CONTRARY : .01) ? (due === a ? b : a) : due;
+}
 // items: [{ name, sets }] in the order they were done.
-export function dayType(items, order) {
+export function dayType(items, order, past = []) {
   items = items.filter(x => x.sets > 0);
   const split = mainSplit(items, order);
-  if (!split) return null;
-  const [a, b] = focusesOf(split);
-  if (!b) return { split, focus: a };
-  const sum = items.reduce((n, x) => n + x.sets * lean(x.name, split), 0);
-  // A tie goes to the main muscle of whatever came first.
-  const first = items.flatMap(x => primaryOf(x.name)).find(m => FOCUS[a].of[m] || FOCUS[b].of[m]);
-  return { split, focus: sum > 0 ? a : sum < 0 ? b : FOCUS[b].of[first] ? b : a };
+  return split ? { split, focus: focusFor(split, items, past) } : null;
+}
+// The day as it was planned, saved with its entries. Not used when the split was
+// changed since, or most of the work belongs to another day after all.
+function savedType(day, items, past) {
+  if (!day || day.plan !== settings.split || !days()[day.split]) return null;
+  if (share(items.map(x => ({ ...x, sets: x.sets || 1 })), day.split) <= .5) return null;
+  return { split: day.split, focus: focusesOf(day.split).includes(day.focus) ? day.focus : focusFor(day.split, items, past) };
 }
 
 /* ---------- Every logged day, newest first (kept until the log changes) ---------- */
@@ -80,10 +104,11 @@ let cache = { version: -1, days: [] };
 export function trainingDays(before) {
   if (cache.version !== dataVersion()) {
     const map = new Map();
-    [...workouts].sort(byTime).forEach(w => { if (!map.has(w.date)) map.set(w.date, []); map.get(w.date).push({ name: w.exercise, key: exKey(w.exercise), sets: workingSets(w) }); });
+    const saved = new Map();
+    [...workouts].sort(byTime).forEach(w => { if (w.day) saved.set(w.date, w.day); if (!map.has(w.date)) map.set(w.date, []); map.get(w.date).push({ name: w.exercise, key: exKey(w.exercise), sets: workingSets(w) }); });
     // Oldest first, so days that look the same can take turns.
     const list = [];
-    [...map].sort((a, b) => a[0].localeCompare(b[0])).forEach(([date, items]) => list.unshift({ date, items, type: dayType(items, splitQueue(list)) }));
+    [...map].sort((a, b) => a[0].localeCompare(b[0])).forEach(([date, items]) => list.unshift({ date, items, type: savedType(saved.get(date), items, list) || dayType(items, splitQueue(list), list) }));
     cache = { version: dataVersion(), days: list };
   }
   return cache.days.filter(d => d.date < before);
@@ -91,10 +116,6 @@ export function trainingDays(before) {
 export const typeOn = date => trainingDays(date + '~').find(d => d.date === date)?.type || null;
 
 /* ---------- The day you're on ---------- */
-const nextFocus = (split, past) => {
-  const last = past.find(d => d.type?.split === split)?.type.focus, [a, b] = focusesOf(split);
-  return last === a && b ? b : a;
-};
 function splitQueue(past) {
   const last = s => past.find(d => d.type?.split === s)?.date || '';
   return Object.keys(days()).sort((a, b) => last(a).localeCompare(last(b)));   // longest ago first
@@ -104,7 +125,7 @@ export const splitAfter = (split, date) => splitQueue(trainingDays(date)).find(s
 
 // Your choice for the day if you made one; else the split you trained longest
 // ago with the focus it didn't have last time. Once you've started, what you do
-// decides: the split it belongs to, and the focus day you usually do it on.
+// can change that (see focusFor).
 export function plannedType(date, items = []) {
   if (!usesSplit()) return null;
   const mine = uiState.dayType;
@@ -117,17 +138,14 @@ export function plannedType(date, items = []) {
     (items.length > 1 && musclesOf(belongs).every(m => ACCESSORY.has(m))));
   // What's due stays as long as everything fits it: benching first can still be an upper day.
   const split = started && share(done, queue[0]) < CLEAR ? belongs : queue[0];
-  const [a, b] = focusesOf(split);
-  if (!b) return { split, focus: a, chosen: false };
-  const same = past.filter(d => d.type?.split === split);
-  // The rotation's say: more than one log of a lift, less than doing it twice on one focus only.
-  let sum = nextFocus(split, past) === a ? .6 : -.6;
-  if (started) items.forEach(({ name }) => {
-    const on = same.filter(d => d.items.some(x => x.key === exKey(name)));
-    const history = on.reduce((n, d) => n + (d.type.focus === a ? 1 : -1), 0);
-    sum += (history + Math.sign(lean(name, split))) / (on.length + 1);
-  });
-  return { split, focus: sum >= 0 ? a : b, chosen: false };
+  // A set or two into the first exercise already says what it is.
+  const focus = started ? focusFor(split, done.map(x => ({ ...x, sets: Math.max(2, x.sets) })), past) : nextFocus(split, past);
+  return { split, focus, chosen: false };
+}
+// Saved with each entry: the day it's part of, going by everything done so far.
+export function dayStamp(date, items) {
+  const type = plannedType(date, items);
+  return type ? { plan: settings.split, split: type.split, focus: type.focus } : null;
 }
 // The line under the day's title before you start.
 export const typeText = type => cap([focusText(type), type.chosen ? 'your pick' : Object.keys(days()).length > 1 ? 'next in your rotation' : 'planned for today'].filter(Boolean).join(' · '));

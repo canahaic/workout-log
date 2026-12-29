@@ -11,6 +11,8 @@
    ========================================================================== */
 :root[data-theme="desktop"] {
   color-scheme: light;
+  --s0: #257de0; --s1: #f47230; --s2: #00b894; --s3: #ee7fac; --s4: #008a17; --s5: #6a4ce2;
+  --plot: #ffffff;
   --bg: #c0c0c0;
   --surface: #c0c0c0;
   --surface2: #ffffff;
@@ -139,6 +141,7 @@
    ========================================================================== */
 :root[data-theme="aerobics"] {
   color-scheme: light;
+  --s0: #257de0; --s1: #f47230; --s2: #00b894; --s3: #ee7fac; --s4: #008a17; --s5: #6a4ce2;
   --bg: #fff4d6;
   --surface: #ffffff;
   --surface2: #fff4d6;
@@ -254,6 +257,9 @@
    ========================================================================== */
 :root[data-theme="lcd"] {
   color-scheme: light;
+  /* One color, so every line has its own dashes. */
+  --s0: #0f380f; --s1: #0f380f; --s2: #0f380f; --s3: #0f380f; --s4: #0f380f; --s5: #0f380f;
+  --d0: 0; --d1: 8 3; --d2: 2 2; --d3: 8 3 2 3; --d4: 4 4; --d5: 12 3 2 2 2 3;
   --bg: #9bbc0f;
   --surface: #9bbc0f;
   --surface2: #8bac0f;

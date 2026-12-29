@@ -4,14 +4,15 @@
 //
 // "Comparable" matters more than "latest". Heavy bench first thing and a tired
 // set of bench at the end are two different lifts here: each one follows its
-// own history (see positionOf in analysis.js).
-import { SESSION_REGRESSION } from './config.js';
+// own history (see positionOf in analysis.js). They still share your strength: a
+// gain on one moves the other along, and at a point in a workout that's new for a
+// lift, the closest session is lowered by how much more tired you are.
 import { exKey, convertWeight, round1, roundTo, stepBy, stepFor, addDays, shortDate } from './util.js';
 import { settings, unit, dataVersion } from './store.js';
 import { profileFor, typeOf } from './exercises.js';
 import {
   bodyweightIn, entryKind, entryTop, formatSet, isLater, judgedBest, judgedSets, positionNow, positionOf, regularSessions,
-  setScore, similar, shortRest,
+  progressSince, setScore, similar, shortRest, tiredFactor, weaker,
 } from './analysis.js';
 
 // The weights an exercise can be done at: { step, origin }. Your own step
@@ -41,7 +42,8 @@ export const inUnit = (v, from, to) => (from === unit() ? Number(v) || 0 : round
 
 /* ---------- Rep ranges ---------- */
 // Without a range of your own, the usual one around the reps you normally do.
-const RANGES = [[1, 2], [3, 5], [5, 8], [8, 12], [12, 15], [15, 20], [20, 30]];
+// Singles and doubles build up to 3–5 first; for heavier ones, set your own range.
+const RANGES = [[3, 5], [5, 8], [8, 12], [12, 15], [15, 20], [20, 30]];
 // The range that holds most of them; on a tie the lower one (always 5s = 3–5).
 // Counting rather than averaging keeps the range steady while you move through
 // it, from 8 reps after adding weight up to 12 and back.
@@ -79,7 +81,8 @@ function advance(reps, weight, { range: [lo, hi], own }, { step, origin }, kind,
   // Bodyweight-only sets keep adding reps until you add weight yourself.
   const low = Math.min(...reps.filter(r => r >= hi)), body = kind === 'bodyweight' ? bw : 0, next = stepBy(weight, 1, step, origin);
   if (!(kind === 'bodyweight' && weight === 0) && body + weight > 0) {
-    const left = Math.floor(30 * ((body + weight) * (1 + low / 30) / (body + next) - 1) + 1e-6);
+    // Rounded up from ¾, so the step doesn't ask for less than you just did.
+    const left = Math.floor(30 * ((body + weight) * (1 + low / 30) / (body + next) - 1) + .25);
     const fits = left + (reps.length > 1 && short < 0 ? 1 : 0);   // all sets full: the first ones had some to spare
     const first = Math.max(own ? lo : 1, Math.min(hi, fits));
     // Sets that were already behind keep their reps.
@@ -117,47 +120,95 @@ export function nextStep(ref, comparable = [ref]) {
 // The latest comparable one, unless it was a one-off bad day: clearly weaker
 // than the one before at the same or fewer reps. Weaker twice in a row is real.
 function pickReference([a, b, c]) {
-  const u = unit(), reps = w => entryTop(w)?.reps || 0;
-  const weaker = (x, y) => judgedBest(x, u) < judgedBest(y, u) * (1 - SESSION_REGRESSION) && reps(x) <= reps(y);
-  return b && weaker(a, b) && !(c && weaker(b, c) && !shortRest(b, c)) ? { ref: b, badDay: true } : { ref: a, badDay: false };
+  const reps = w => entryTop(w)?.reps || 0, bad = (x, y) => weaker(x, y) && reps(x) <= reps(y);
+  return b && bad(a, b) && !(c && bad(b, c) && !shortRest(b, c)) ? { ref: b, badDay: true } : { ref: a, badDay: false };
+}
+// Fresher now than last time (flys before bench instead of after): a better recent
+// session done as fresh as today says more.
+function asFresh(ref, comparable, pos, from) {
+  const best = w => judgedBest(w, ref.unit || 'lbs') || 0;
+  if (positionOf(ref).prior - pos.prior < 1) return null;
+  return comparable.find(w => w.date >= from && positionOf(w).prior <= pos.prior + 0.5 && best(w) > best(ref) * 1.001) || null;
 }
 const distance = (a, b) => Math.abs(a.prior - b.prior) + (a.again === b.again ? 0 : 2);
 
+// You got stronger on it at another point in a workout since `ref`: the top set
+// asks for that much more, at most two reps past last time.
+function carryOver(ref, { sets, changes: [top] }) {
+  const gain = top && top.how === 'reps' ? progressSince(ref) : 1, kind = entryKind(ref), bw = bodyweightIn(ref.unit || 'lbs', ref);
+  if (gain <= 1) return;
+  const s = sets[top.set], was = ref.sets[top.set], able = (setScore(was.weight, was.reps, kind, bw) || 0) * gain * 1.002;
+  while (s.reps < Math.min(was.reps + 2, top.range[1]) && setScore(s.weight, s.reps + 1, kind, bw) <= able) { s.reps++; top.how = 'carried'; }
+}
+// The sets of a session done fresher than you are now, brought down to match: a
+// lighter weight where a step fits, else fewer reps.
+function whenTired(ref, factor) {
+  const kind = entryKind(ref), { step, origin } = gridOf(ref.exercise, ref.unit || 'lbs'), judged = new Set(judgedSets(ref));
+  if (factor > 0.985) return ref.sets;
+  return ref.sets.map(s => {
+    if (!judged.has(s)) return s;
+    const lighter = kind === 'weight' ? downTo(s.weight * factor, step, origin) : 0;
+    if (lighter >= s.weight * (factor - 0.05)) return { ...s, weight: lighter };
+    return { ...s, reps: Math.max(1, kind === 'time' ? roundTo(s.reps * factor, 5) : Math.floor(30 * ((1 + s.reps / 30) * factor - 1) + 1e-6)) };
+  });
+}
+
+// How many working sets to plan: as many as last time, unless that was a one-off
+// with 3 or more above your usual and the time before (catching up on a muscle).
+// list: newest first.
+const workingCount = w => w.sets.filter(s => s.working).length;
+export function usualSets([last, ...before]) {
+  const n = last ? workingCount(last) : 0, past = before.map(workingCount).filter(Boolean).slice(0, 5).sort((a, b) => a - b);
+  const usual = past.length > 1 ? past[Math.floor(past.length / 2)] : n, prior = before.length ? workingCount(before[0]) : n;
+  return n >= Math.max(usual, prior) + 3 ? usual : n;
+}
+
 // The planned sets for an exercise started now. hold = why not to push today
 // ('' = push). Returns { ref, match, sets }: ref is the session it builds on;
-// match = false when nothing comparable was found, so ref is only a reference.
-export function planNext(name, date, { startedAt = '', kind = typeOf(name), hold = '' } = {}) {
+// match = false when nothing comparable was found, so ref is only a reference;
+// grows = a set can be added today.
+// more: a reason to do one set more than last time (see dayPlan in suggest.js).
+export function planNext(name, date, { startedAt = '', kind = typeOf(name), hold = '', more = '' } = {}) {
   const all = regularSessions(exKey(name), kind).filter(w => w.sets.some(s => s.reps > 0));
   const before = all.filter(w => w.date <= date), list = [...(before.length ? before : all)].reverse();
-  if (!list.length) return { ref: null, match: false, sets: [] };
+  if (!list.length) return { ref: null, match: false, grows: false, sets: [] };
 
   const pos = positionNow(name, date, startedAt), comparable = list.filter(w => similar(pos, positionOf(w))), match = comparable.length > 0;
-  const { ref, badDay } = match ? pickReference(comparable)
+  const window = addDays(date, -7 * settings.recentWeeks), latest = match ? pickReference(comparable) : null;
+  const fresher = latest && asFresh(latest.ref, comparable, pos, window);
+  const { ref, badDay } = fresher ? { ref: fresher, badDay: false } : latest ? latest
     : { ref: list.slice(0, 30).reduce((a, w) => (distance(positionOf(w), pos) < distance(positionOf(a), pos) ? w : a)), badDay: false };
   const from = ref.unit || 'lbs', step = stepOf(name), side = !!ref.side;
-  const away = ref.date < addDays(date, -7 * settings.recentWeeks);
+  const away = ref.date < window, when = fresher ? `${shortDate(ref.date)}, as fresh as today` : 'Last time';
   const push = match && !badDay && !hold && !away && from === unit();
-  const next = push ? nextStep(ref, comparable) : { sets: ref.sets, changes: [] };
+  const tired = match ? 1 : tiredFactor(name, pos) / tiredFactor(name, positionOf(ref));
+  // Reps you got while more tired don't set the range for today.
+  const alike = fresher ? comparable.filter(w => positionOf(w).prior <= pos.prior + 0.5) : comparable;
+  const next = push ? nextStep(ref, alike) :{ sets: whenTired(ref, tired), changes: [] };
+  if (push) carryOver(ref, next);
   const show = s => formatSet({ weight: inUnit(s.weight, from, step / 10), reps: s.reps }, kind, side);
 
   const why = (s, i) => {
     const was = ref.sets[i], last = show(was);
-    if (!match) return `No similar session yet. Closest: ${last}, done ${isLater(positionOf(ref)) ? 'later in a workout' : 'fresh'}. Go by feel.`;
+    if (!match) return `No similar session yet. Closest: ${last}, done ${isLater(positionOf(ref)) ? 'later in a workout' : 'fresh'}. ${s.weight !== was.weight || s.reps !== was.reps ? 'Lowered for the work you\'ve already done.' : 'Go by feel.'}`;
     if (badDay) return `Last time was an off day, so this repeats ${shortDate(ref.date)}: ${last}.`;
     if (away) return `Last done ${shortDate(ref.date)}: ${last}. Ease back in; go lighter if it feels heavy.`;
-    if (hold) return `Last time: ${last}. ${hold}, so match it rather than push.`;
+    if (hold) return `${when}: ${last}. ${hold}, so match it rather than push.`;
     const c = next.changes.find(x => i >= x.from.start && i < x.from.start + x.reps.length);
-    if (c?.how === 'weight') return `Last time: ${last}. Your sets reached the top of the ${c.range.join('–')} range: go up to ${round1(s.weight)}.`;
-    if (c?.set === i) return `Last time: ${last}. Go for ${c.how === 'time' ? '5 s longer' : 'one more rep'}.`;
-    return `Match last time: ${last}.`;
+    if (c?.how === 'weight') return `${when}: ${last}. Your sets reached the top of the ${c.range.join('–')} range: go up to ${round1(s.weight)}.`;
+    if (c?.set === i && c.how === 'carried') return `Last time here: ${last}. You've got stronger on it since, so go for ${s.reps}.`;
+    if (c?.set === i) return `${when}: ${last}. Go for ${c.how === 'time' ? '5 s longer' : 'one more rep'}.`;
+    return fresher ? `${when}: ${last}. Match it.` : `Match last time: ${last}.`;
   };
-  return {
-    ref, match,
-    sets: next.sets.map((s, i) => {
-      const weight = inUnit(s.weight, from, step);
-      return { weight: String(weight), reps: String(s.reps), working: !!s.working, done: false, touched: false, goal: { weight, reps: s.reps }, plan: why(s, i) };
-    }),
-  };
+  const sets = next.sets.map((s, i) => {
+    const weight = inUnit(s.weight, from, step);
+    return { weight: String(weight), reps: String(s.reps), working: !!s.working, done: false, touched: false, goal: { weight, reps: s.reps }, plan: why(s, i) };
+  });
+  const again = positionOf(ref).again, most = usualSets([ref, ...list.filter(w => w !== ref && positionOf(w).again === again)]);
+  for (let i = sets.length - 1; i >= 0 && sets.filter(s => s.working).length > most; i--) if (sets[i].working) sets.splice(i, 1);
+  const end = sets.map(s => s.working).lastIndexOf(true), grows = end >= 0 && !hold && !badDay && !away;
+  if (more && grows) sets.splice(end + 1, 0, { ...sets[end], goal: { ...sets[end].goal }, plan: `One set more than last time: ${more}.` });
+  return { ref, match, grows, sets };
 }
 
 // The heaviest weight on the grid that's no more than v (0 = none).

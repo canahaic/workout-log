@@ -12,6 +12,7 @@ import { weeklyVolume, averageVolume, entryKind } from './analysis.js';
 import { analyzeMuscles, recoveryStatus, deloadedMuscles } from './recovery.js';
 import { stepOf } from './plan.js';
 import { plannedType, typeName } from './split.js';
+import { bunched, crowdedGoals } from './suggest.js';
 import { onExerciseRenamed, onExerciseDeleted } from './log.js';
 import { toast, progressBar } from './ui.js';
 
@@ -19,7 +20,7 @@ import { toast, progressBar } from './ui.js';
 const SORT_NEXT = { default: 'most', most: 'least', least: 'default' };
 const SORT_LABEL = { default: '⇅ Muscle order', most: '↓ Most progress first', least: '↑ Least progress first' };
 function renderGoals() {
-  const { counts, unassigned } = weeklyVolume(), average = averageVolume(), deloaded = deloadedMuscles();
+  const { counts, unassigned } = weeklyVolume(), average = averageVolume(), deloaded = deloadedMuscles(), full = bunched();
   const active = MUSCLES.filter(([id]) => settings.goals[id] > 0);
   const total = active.reduce((n, [id]) => n + Math.min(counts[id], settings.goals[id]), 0);
   const goal = active.reduce((n, [id]) => n + settings.goals[id], 0);
@@ -33,10 +34,11 @@ function renderGoals() {
     ? `<span><strong>${round1(total)}</strong> of ${goal} sets</span><small>${SORT_LABEL[settings.goalSort]}</small><span class="wt-met">${met} of ${active.length} muscles on track</span>` : '';
   $('goalProgress').innerHTML = (!active.length ? '<div class="empty">Set weekly goals in Settings to track sets per muscle here.</div>'
     : sorted.map(([id, label]) => {
-      const done = counts[id], goal = settings.goals[id], met = done >= goal;
+      const done = counts[id], goal = settings.goals[id], met = done >= goal, drop = full.get(id);
       return `<div class="goal-row${met ? ' met' : ''}">
         <div class="goal-head"><strong>${label}</strong><span class="${met ? 'done' : ''}">${round1(done)} / ${goal}${met ? ' ✓' : ''}</span></div>
-        ${progressBar(done, goal, label)}
+        ${progressBar(done, goal, label, drop?.sets)}
+        ${drop ? `<small class="goal-drop">${round1(drop.sets)} drop off ${drop.day} · do about ${drop.todo} before then</small>` : ''}
         ${average || deloaded.has(id) ? `<small class="goal-avg">${[average && `4-week average ${round1(average[id])}`, deloaded.has(id) && !met && 'deload this week, so fewer sets is fine'].filter(Boolean).join(' · ')}</small>` : ''}
       </div>`;
     }).join('')) +
@@ -307,12 +309,18 @@ function renderSplit() {
   const days = Object.values(PLANS[settings.split]?.days || {}), next = plannedType(localDateStr(new Date()));
   $('splitFocusRow').classList.toggle('hidden', !days.some(d => d.focuses));
   $('splitNote').textContent = !days.length ? 'Suggestions go by what you usually do and which muscles are short of their weekly goal, on any day.'
-    : `${days.length > 1 ? `Days: ${days.map(d => d.label).join(', ')}` : 'Every workout covers all muscles'} (${PLANS[settings.split].often}). ${next ? `Today: ${typeName(next)}. ` : ''}Past workouts are sorted into these days by the muscles you trained.`;
+    : `${days.length > 1 ? `Days: ${days.map(d => d.label).join(', ')}` : 'Every workout covers all muscles'} (${PLANS[settings.split].often}). ${next ? `Today: ${typeName(next)}. ` : ''}Each workout is saved with its day; older ones are sorted by the muscles you trained.`;
+}
+// Goals that don't fit the days you train.
+function renderGoalsNote() {
+  const many = crowdedGoals();
+  $('goalsNote').textContent = many.length ? `At the pace you train, this takes more than 10 sets in one workout for ${many.join(', ').toLowerCase()}. Train ${many.length > 1 ? 'them' : 'it'} on more days, or lower the goal.` : '';
 }
 // Settings can also change from an import, a restore or another tab. The goal
 // being typed in is left alone.
 function syncControls() {
   renderSplit();
+  renderGoalsNote();
   PREFS.forEach(([id, key]) => { const el = $(id); el[el.type === 'checkbox' ? 'checked' : 'value'] = settings[key]; });
   MUSCLE_IDS.forEach(m => { const el = $('goal-' + m); if (el !== document.activeElement) el.value = settings.goals[m]; });
 }
